@@ -4,41 +4,72 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; The map is in kernal_explore_map.h
 ;;;;;;;;;;;;;;;;;;;;;;;
-; THE PLAYER, one sprite for each direction. 8 pixels wide, 7 rows from
-; top to bottom, 1 = white. Walls stop the full 8 by 7 square, also where
-; a sprite has gaps.
+; THE PLAYER, one sprite for each direction. 8 pixels wide, up to 7 rows
+; from top to bottom, 1 = white. SPRITE_END fills up missing rows. Walls
+; stop the full 8 by 7 square, also where a sprite has gaps.
 Player_Up
+    .byte %00011000
+    .byte %00111100
+    .byte %01111110
     .byte %11111111
     .byte %11111111
     .byte %11111111
-    .byte %11111111
-    .byte %11111111
-    .byte %11111111
-    .byte %11111111
+    .byte %01111110
+    SPRITE_END Player_Up
 Player_Down
+    .byte %01111110
     .byte %11111111
     .byte %11111111
     .byte %11111111
-    .byte %11111111
-    .byte %11111111
-    .byte %11111111
-    .byte %11111111
+    .byte %01111110
+    .byte %00111100
+    .byte %00011000
+    SPRITE_END Player_Down
 Player_Left
+    .byte %01111111
+    .byte %01111111
     .byte %11111111
     .byte %11111111
-    .byte %11111111
-    .byte %11111111
-    .byte %11111111
-    .byte %11111111
-    .byte %11111111
+    .byte %01111111
+    .byte %01111111
+    .byte %01111111
+    SPRITE_END Player_Left
 Player_Right
+    .byte %11111110
+    .byte %11111110
+    .byte %11111110
     .byte %11111111
     .byte %11111111
+    .byte %11111110
+    .byte %11111110
+    SPRITE_END Player_Right
+;;;;;;;;;;;;;;;;;;;;;;;
+; THE HUNTER, the sprite that comes from behind. Up to 7 rows too.
+; It touches the player where a 1 in one meets a 1 in the other.
+Hunter_Up
+    .byte %00011000
+    .byte %00111000
+    .byte %01111110
     .byte %11111111
+    SPRITE_END Hunter_Up
+Hunter_Down
+    .byte %00011000
+    .byte %00011100
+    .byte %01111110
     .byte %11111111
+    SPRITE_END Hunter_Down
+Hunter_Left
+    .byte %00011000
+    .byte %00111000
+    .byte %01111110
     .byte %11111111
+    SPRITE_END Hunter_Left
+Hunter_Right
+    .byte %00011000
+    .byte %00011100
+    .byte %01111110
     .byte %11111111
-    .byte %11111111
+    SPRITE_END Hunter_Right
 ;;;;;;;;;;;;;;;;;;;;;;;
 ; THE LABEL, SHELLS in 3 parts of 8 pixels, 5 rows from top to bottom
 Label_0
@@ -119,6 +150,14 @@ Sprite_Low
     .byte <Player_Up, <Player_Down, <Player_Left, <Player_Right
 Sprite_High
     .byte >Player_Up, >Player_Down, >Player_Left, >Player_Right
+Hunter_Low
+    .byte <Hunter_Up, <Hunter_Down, <Hunter_Left, <Hunter_Right
+Hunter_High
+    .byte >Hunter_Up, >Hunter_Down, >Hunter_Left, >Hunter_Right
+HunterFrom                  ; where it starts, behind a player that goes this way
+    .byte CONS_EXPLORE_HUNTER_AWAY, CONS_EXPLORE_HUNTER_TOP, CONS_EXPLORE_HUNTER_RIGHT, CONS_EXPLORE_HUNTER_LEFT
+HunterPan                   ; how far it moves on the screen when the view pans, 248 is 8 back
+    .byte 0, 0, 8, 248
 DirectionBit                ; in SWCHA
     .byte %00010000, %00100000, %01000000, %10000000
 DirectionX                  ; 255 is one back. Also the way the view pans

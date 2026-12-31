@@ -58,13 +58,17 @@
     ENDM
 ;--------
 ; BANK_SWITCH
-; Goes at the same spot in both banks. Touching a hotspot swaps the
+; Goes at the same spot in all banks. Touching a hotspot swaps the
 ; banks between two instructions, so the next one is read from the other
 ; bank and has to be the same there.
 ; Jump to the label in front of it plus one of the CONS_SWITCH_ values.
     MAC BANK_SWITCH
-    bit CONS_HOTSPOT_GAME   ; (4) CONS_SWITCH_TO_GAME
+    bit CONS_HOTSPOT_EXPLORE ; (4) CONS_SWITCH_TO_EXPLORE
     jmp kernal_explore_start ; (3)
+    bit CONS_HOTSPOT_EXPLORE ; (4) CONS_SWITCH_TO_EXPLORE_RETURN
+    jmp kernal_explore_return ; (3)
+    bit CONS_HOTSPOT_ENCOUNTER ; (4) CONS_SWITCH_TO_ENCOUNTER
+    jmp kernal_encounter_start ; (3)
     bit CONS_HOTSPOT_TITLE  ; (4) CONS_SWITCH_TO_TITLE, also used at power on
     jmp Start               ; (3)
     ENDM
@@ -165,4 +169,65 @@ MapRowCount SET MapRowCount+1
         err
     endif
 PulseStep SET (CONS_EXPLORE_PULSE_PATH*CONS_EXPLORE_PULSE_ONE+{1}-1)/{1}
+    ENDM
+;;;;;;;;;;;;;;;;;;;;;;;
+; MAP_LINE_LOOK
+; A line of the map that also looks up the next 2 lines of both sprites.
+; Y = step. The player goes to GRP0, which waits for the write to GRP1, and
+; the hunter to X. Takes 65 cycles after the WSYNC at most.
+    MAC MAP_LINE_LOOK
+    sta WSYNC
+    lda RowPF+CONS_EXPLORE_ROW_LEFT_PF0
+    sta PF0                 ; @6, before 22
+    lda RowPF+CONS_EXPLORE_ROW_LEFT_PF1
+    sta PF1                 ; @12, before 28
+    lda RowPF+CONS_EXPLORE_ROW_LEFT_PF2
+    sta PF2                 ; @18, before 38
+    lda (SpritePointer),y
+    and (MaskPointer),y
+    sta GRP0                ; @31 to 33
+    lda RowPF+CONS_EXPLORE_ROW_RIGHT_PF0
+    sta PF0                 ; @37 to 39, 28 to 49
+    lda RowPF+CONS_EXPLORE_ROW_RIGHT_PF1
+    sta PF1                 ; @43 to 45, 39 to 54
+    lda (HunterPointer),y
+    and (HunterMask),y
+    ldx RowPF+CONS_EXPLORE_ROW_RIGHT_PF2
+    stx PF2                 ; @59 to 63, 50 to 64
+    tax
+    ENDM
+;;;;;;;;;;;;;;;;;;;;;;;
+; MAP_LINE_SHOW
+; A line of the map that shows what MAP_LINE_LOOK found, and goes to the
+; next step. Takes 58 cycles after the WSYNC.
+    MAC MAP_LINE_SHOW
+    sta WSYNC
+    stx GRP1                ; @3, the player changes too
+    lda RowPF+CONS_EXPLORE_ROW_LEFT_PF0
+    sta PF0                 ; @9
+    lda RowPF+CONS_EXPLORE_ROW_LEFT_PF1
+    sta PF1                 ; @15
+    lda RowPF+CONS_EXPLORE_ROW_LEFT_PF2
+    sta PF2                 ; @21
+    SLEEP CONS_EXPLORE_SHOW_DELAY_1
+    lda RowPF+CONS_EXPLORE_ROW_RIGHT_PF0
+    sta PF0                 ; @34
+    SLEEP CONS_EXPLORE_SHOW_DELAY_2
+    lda RowPF+CONS_EXPLORE_ROW_RIGHT_PF1
+    sta PF1                 ; @45
+    SLEEP CONS_EXPLORE_SHOW_DELAY_3
+    lda RowPF+CONS_EXPLORE_ROW_RIGHT_PF2
+    sta PF2                 ; @56
+    iny
+    ENDM
+;;;;;;;;;;;;;;;;;;;;;;;
+; SPRITE_END sprite
+; Goes after the last row of a sprite of the explore kernal, and fills it
+; up to 7 rows with empty ones.
+    MAC SPRITE_END
+    if . - {1} > CONS_PLAYER_ROWS
+        echo "SHARK ERROR: a sprite in kernal_explore_data.h has more than 7 rows"
+        err
+    endif
+    .DS CONS_PLAYER_ROWS-(. - {1}), CONS_PLAYER_HIDE
     ENDM

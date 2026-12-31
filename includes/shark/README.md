@@ -4,13 +4,14 @@ The 2600 has 128 bytes of RAM, $80 to $FF. The stack shares it and grows down fr
 Update this file whenever a variable is added, moved or resized.
 The variables are declared in `shark.a`. The build also lists every address in `bin/shark.a.sym`.
 
-The kernals share the same RAM and only one runs at a time, so each one can use all of it. The kernals in bank 1 keep the first 8 bytes for what has to stay when the game goes from one to the other. Going back to the title clears all RAM.
+The kernals share the same RAM and only one runs at a time, so each one can use all of it. The gameplay kernals keep the first 8 bytes for what has to stay when the game goes from one to the other. Going back to the title clears all RAM.
 
 | Kernal | Bank | Data file |
 |---|---|---|
 | `kernal_title` | 0 | `kernal_title_data.h` |
 | `kernal_explore` | 1 | `kernal_explore_data.h` (sprites and tables), `kernal_explore_map.h` (the map) |
-| `kernal_encounter` | 1 | none yet |
+| `kernal_encounter` | 2 | none yet |
+| free | 3 | |
 
 ## kernal_title
 
@@ -47,7 +48,7 @@ The title screen. Uses 103 bytes for variables and 4 for the stack, 21 are free.
 | $E7-$FB | 21 | free | |
 | $FC-$FF | 4 | stack | Two return addresses, for `kernal_title_setup_boat_position` calling `kernal_title_aim_player` |
 
-## Kept by all kernals in bank 1
+## Kept by all gameplay kernals
 
 | Address | Bytes | Variable | Use |
 |---|---|---|---|
@@ -65,9 +66,11 @@ A map of 60 by 21 blocks, seen from above, 168 lines tall. Under it are a gap, a
 
 Edit the map in `kernal_explore_map.h` and the four player sprites in `kernal_explore_data.h`. The colors, speed, starting spot and panning are under `kernal_explore` in `shark_constants.h`. Keep the starting spot clear of walls.
 
-After a random time it goes to `kernal_encounter`, on the first frame where the player moves. While the tracker is at the critical speed the clock stands still and the switch waits. The game comes back through `kernal_explore_return`, which starts everything over except the kept variables.
+After a random time it goes to `kernal_encounter`, on the first frame where the player moves. While the tracker is at the critical speed or the hunter is out, the clock stands still and the switch waits.
 
-Uses 71 bytes for variables, 8 of them the kept ones above, and 6 for the stack, 51 are free.
+When the player has been in the closest range for `CONS_EXPLORE_HUNTER_WAIT` seconds without a break, the hunter comes from the edge of the screen behind the player and goes straight for it, over walls. The switch to `kernal_encounter` comes when they touch. Before every switch the map stands still for `CONS_EXPLORE_FREEZE_SECONDS` seconds. The hunter is player 1, which also draws half of SHELLS further down. Its four sprites are in `kernal_explore_data.h`. The game comes back through `kernal_explore_return`, which starts everything over except the kept variables.
+
+Uses 90 bytes for variables, 8 of them the kept ones above, and 6 for the stack, 32 are free.
 
 | Address | Bytes | Variable | Use |
 |---|---|---|---|
@@ -102,7 +105,19 @@ Uses 71 bytes for variables, 8 of them the kept ones above, and 6 for the stack,
 | $C4 | 1 | `ExploreSeconds` | Seconds until `kernal_encounter`, 0 = go there at the next move |
 | $C5 | 1 | `ExploreFrames` | Frames left of this second |
 | $C6 | 1 | `PlayerMoved` | Not 0 when the player or the view moved on this frame |
-| $C7-$F9 | 51 | free | |
+| $C7 | 1 | `HunterSeconds` | Seconds in the closest range until the hunter comes, 0 = it is out |
+| $C8 | 1 | `HunterFrames` | Frames left of this second |
+| $C9 | 1 | `HunterX` | Left edge of the hunter on the screen in pixels, 0-152 |
+| $CA | 1 | `HunterY` | Top edge of the hunter in steps of 2 lines, 84 = below the map, out of sight |
+| $CB | 1 | `HunterDirection` | 0 up, 1 down, 2 left, 3 right, picks its sprite |
+| $CC-$CD | 2 | `HunterPointer` | Sprite for the direction, moved to the hunter's height |
+| $CE-$CF | 2 | `HunterMask` | Hides the lines above and below the hunter |
+| $D0 | 1 | `DrawRow` | Map row being drawn |
+| $D1 | 1 | `DrawStep` | Step from the top being drawn, 2 lines each |
+| $D2-$D7 | 6 | `RowPF` | The 6 playfield bytes of that row, left to right |
+| $D8 | 1 | `FreezeSeconds` | Seconds until the encounter with everything standing still, 0 = not frozen |
+| $D9 | 1 | `FreezeFrames` | Frames left of this second |
+| $DA-$F9 | 32 | free | |
 | $FA-$FF | 6 | stack | Three return addresses, for `kernal_explore_read_joystick`, `kernal_explore_check_walls` and `kernal_explore_read_map` |
 
 ## kernal_encounter

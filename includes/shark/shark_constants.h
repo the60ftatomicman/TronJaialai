@@ -29,19 +29,26 @@ CONS_RAM_START              EQU $80
 CONS_PAGE_SIZE              EQU 256
 CONS_POINTER_SIZE           EQU 2
 CONS_POINTER_HIGH           EQU 1    ; the high byte comes second
-; ---- BANKS, an 8K F8 cartridge: 2 banks of 4K, one visible at a time
+; ---- BANKS, a 16K F6 cartridge: 4 banks of 4K, one visible at a time
 ; ORG is where a bank goes in the ROM file, START the address it runs at.
-; The console sees both starts as the same 4K. They differ so that Stella
+; The console sees all starts as the same 4K. They differ so that Stella
 ; shows which bank an address belongs to.
-CONS_BANK_TITLE_ORG         EQU $E000
+CONS_BANK_TITLE_ORG         EQU $C000
 CONS_BANK_TITLE_START       EQU $D000
-CONS_BANK_GAME_ORG          EQU $F000
-CONS_BANK_GAME_START        EQU $F000
-CONS_HOTSPOT_TITLE          EQU $FFF8  ; touching this address selects bank 0
-CONS_HOTSPOT_GAME           EQU $FFF9  ; and this one bank 1
-CONS_SWITCH_OFFSET          EQU $0FE0  ; where BANK_SWITCH sits in both banks
-CONS_SWITCH_TO_GAME         EQU 0      ; entry points of BANK_SWITCH
-CONS_SWITCH_TO_TITLE        EQU 6
+CONS_BANK_EXPLORE_ORG       EQU $D000
+CONS_BANK_EXPLORE_START     EQU $F000
+CONS_BANK_ENCOUNTER_ORG     EQU $E000
+CONS_BANK_ENCOUNTER_START   EQU $B000
+CONS_BANK_FREE_ORG          EQU $F000
+CONS_BANK_FREE_START        EQU $9000
+CONS_HOTSPOT_TITLE          EQU $FFF6  ; touching this address selects bank 0
+CONS_HOTSPOT_EXPLORE        EQU $FFF7  ; bank 1
+CONS_HOTSPOT_ENCOUNTER      EQU $FFF8  ; bank 2. $FFF9 is for bank 3
+CONS_SWITCH_OFFSET          EQU $0FD0  ; where BANK_SWITCH sits in all banks
+CONS_SWITCH_TO_EXPLORE      EQU 0      ; entry points of BANK_SWITCH, a new game
+CONS_SWITCH_TO_EXPLORE_RETURN EQU 6    ; back to the map
+CONS_SWITCH_TO_ENCOUNTER    EQU 12
+CONS_SWITCH_TO_TITLE        EQU 18
 CONS_VECTORS_OFFSET         EQU $0FFC
 ; ---- BEAM
 CONS_VBLANK_ON              EQU %00000010
@@ -234,7 +241,7 @@ CONS_EXPLORE_LINE_GAP       EQU 10   ; lines between the water and the red line,
 CONS_EXPLORE_GAP            EQU CONS_COLOR_BLACK  ; color of that gap
 CONS_EXPLORE_LINE           EQU CONS_COLOR_RED    ; the line under the map
 CONS_EXPLORE_LINE_LINES     EQU 3    ; and how many lines tall it is
-CONS_EXPLORE_BELOW          EQU CONS_COLOR_BLACK  ; the space under that line
+CONS_EXPLORE_BELOW          EQU CONS_COLOR_BLACK  ; the space under that line. Its 1st line stays black at the left edge
 CONS_EXPLORE_PULSE          EQU CONS_EXPLORE_LINE ; color of the pulse that crosses the red line
 CONS_EXPLORE_LABEL          EQU CONS_COLOR_WHITE ; SHELLS and its digits
 CONS_EXPLORE_SHELLS_TENS    EQU 0    ; the 2 digits at the start, 0 to 9 each. The game can change
@@ -254,6 +261,15 @@ CONS_EXPLORE_RANGE_5        EQU 12
 CONS_EXPLORE_WAIT_MIN       EQU 30
 CONS_EXPLORE_WAIT_MAX       EQU 120
 CONS_EXPLORE_CRITICAL_SPEED EQU 5    ; 1 to 5, 5 = only within CONS_EXPLORE_RANGE_5. 6 = never stands still
+; The hunter, the second sprite: it comes from behind after the player has
+; been in the closest range for this many seconds without a break, 1 to 255.
+; The encounter starts when it touches the player.
+CONS_EXPLORE_HUNTER_WAIT    EQU 10
+CONS_EXPLORE_HUNTER_SPEED   EQU 2    ; steps per frame, 1 to 4. The player does 1, so 1 can't catch a player on the run
+CONS_EXPLORE_HUNTER         EQU CONS_COLOR_RED ; its color
+; Seconds the map stands still before the encounter, however it starts.
+; 0 to 255, 0 = no freeze
+CONS_EXPLORE_FREEZE_SECONDS EQU 2
 ; The speed table: frames it takes to cross the screen, 2 to 120
 CONS_EXPLORE_PULSE_FRAMES_0 EQU 60   ; 1 second
 CONS_EXPLORE_PULSE_FRAMES_1 EQU 30   ; 1/2 second
@@ -303,8 +319,12 @@ CONS_EXPLORE_LABEL_ROWS     EQU 5
 CONS_EXPLORE_LABEL_TOP      EQU 0
 CONS_EXPLORE_LABEL_LINE     EQU CONS_EXPLORE_BELOW_LINES-CONS_EXPLORE_LABEL_ROWS+1 ; from the red line to its top row
 CONS_EXPLORE_LABEL_ROOM     EQU CONS_EXPLORE_LABEL_ROWS+1 ; and 1 line to get ready
-CONS_EXPLORE_LABEL_X_P1     EQU 23   ; player 0 is 8 to the left of this
-CONS_EXPLORE_LABEL_SPRITE   EQU 1
+; Player 1 has to be at pixel 23, 8 to the right of player 0
+    if CONS_EXPLORE_LINE_GAP > CONS_EXPLORE_NO_LINES
+CONS_EXPLORE_LABEL_SHIFT_P1 EQU $E0  ; it lands on 21, so 2 to the right
+    else
+CONS_EXPLORE_LABEL_SHIFT_P1 EQU $80  ; it lands on 15, so 8 to the right
+    endif
 CONS_EXPLORE_LABEL_COPIES   EQU %00000001 ; 2 copies, 16 pixels apart
 CONS_EXPLORE_PLAYER_COPIES  EQU %00000000 ; 1 copy
 CONS_EXPLORE_LABEL_DELAY    EQU 3
@@ -335,6 +355,9 @@ CONS_EXPLORE_RANDOM_ONE_TURN EQU 1
 CONS_EXPLORE_SECOND         EQU CONS_FRAMES_PER_SECOND
 CONS_EXPLORE_WAIT_CHOICES   EQU CONS_EXPLORE_WAIT_MAX-CONS_EXPLORE_WAIT_MIN+1
 CONS_EXPLORE_WAIT_NONE      EQU 0
+CONS_EXPLORE_NO_FREEZE      EQU 0
+CONS_EXPLORE_FREEZE_SECOND  EQU CONS_FRAMES_PER_SECOND
+CONS_EXPLORE_FREEZE_LIMIT   EQU 255
 CONS_EXPLORE_NOT_MOVED      EQU 0
 CONS_EXPLORE_MOVED          EQU 1
 CONS_EXPLORE_SET_UP_LINES   EQU 200  ; of the black frame, the timer can't do much more
@@ -342,6 +365,30 @@ CONS_EXPLORE_SET_UP_REST    EQU CONS_PRESCREEN_LINES+CONS_ONSCREEN_LINES+CONS_OF
 CONS_EXPLORE_WAIT_BITS      EQU 8    ; in a random byte
 CONS_EXPLORE_WAIT_LIMIT     EQU 255
 CONS_EXPLORE_CRITICAL_NEVER EQU 6
+; ---- DRAWING THE MAP
+CONS_EXPLORE_ROW_BYTES      EQU 6    ; playfield bytes on a line, left to right
+CONS_EXPLORE_ROW_LEFT_PF0   EQU 0
+CONS_EXPLORE_ROW_LEFT_PF1   EQU 1
+CONS_EXPLORE_ROW_LEFT_PF2   EQU 2
+CONS_EXPLORE_ROW_RIGHT_PF0  EQU 3
+CONS_EXPLORE_ROW_RIGHT_PF1  EQU 4
+CONS_EXPLORE_ROW_RIGHT_PF2  EQU 5
+CONS_EXPLORE_TOGETHER       EQU 1    ; for VDELP0: both sprites change at once
+CONS_EXPLORE_APART          EQU 0
+CONS_EXPLORE_WATER_DELAY    EQU 3
+CONS_EXPLORE_SHOW_DELAY_1   EQU 7
+CONS_EXPLORE_SHOW_DELAY_2   EQU 5
+CONS_EXPLORE_SHOW_DELAY_3   EQU 5
+; ---- HUNTER
+CONS_EXPLORE_HUNTER_RANGE   EQU CONS_EXPLORE_PULSE_LAST_SPEED ; the closest range
+CONS_EXPLORE_HUNTER_SECOND  EQU CONS_FRAMES_PER_SECOND
+CONS_EXPLORE_HUNTER_SPRITE  EQU 1
+CONS_EXPLORE_HUNTER_AWAY    EQU CONS_EXPLORE_STEPS ; just below the map
+CONS_EXPLORE_HUNTER_FASTEST EQU 4
+CONS_EXPLORE_HUNTER_LIMIT   EQU 255
+CONS_EXPLORE_HUNTER_TOP     EQU 0
+CONS_EXPLORE_HUNTER_LEFT    EQU 0
+CONS_EXPLORE_HUNTER_RIGHT   EQU CONS_EXPLORE_WIDTH_LIMIT-1
 ; ---- TRACKER
 CONS_EXPLORE_FARTHEST       EQU 255
 CONS_EXPLORE_FLIP_SIGN      EQU %11111111
@@ -430,7 +477,6 @@ CONS_EXPLORE_JOY_FLIP       EQU %11111111
 CONS_EXPLORE_JOY_ALL        EQU %11110000
 CONS_EXPLORE_RESET_SWITCH   EQU %00000001  ; bit of SWCHB
 ; ---- PLACING THE PLAYER
-CONS_EXPLORE_HPOS_DELAY     EQU 3
 CONS_EXPLORE_HPOS_DIVISOR   EQU 15
 CONS_EXPLORE_HPOS_FINE_FLIP EQU 7
 ; ---- RANGE CHECKS, no code
@@ -468,6 +514,18 @@ CONS_EXPLORE_HPOS_FINE_FLIP EQU 7
     endif
     if CONS_EXPLORE_WAIT_MIN < 1 || CONS_EXPLORE_WAIT_MAX < CONS_EXPLORE_WAIT_MIN || CONS_EXPLORE_WAIT_MAX > CONS_EXPLORE_WAIT_LIMIT
         echo "SHARK ERROR: CONS_EXPLORE_WAIT_MIN and _MAX must be 1 to 255, and MIN not more than MAX"
+        err
+    endif
+    if CONS_EXPLORE_FREEZE_SECONDS < 0 || CONS_EXPLORE_FREEZE_SECONDS > CONS_EXPLORE_FREEZE_LIMIT
+        echo "SHARK ERROR: CONS_EXPLORE_FREEZE_SECONDS must be 0 to 255"
+        err
+    endif
+    if CONS_EXPLORE_HUNTER_WAIT < 1 || CONS_EXPLORE_HUNTER_WAIT > CONS_EXPLORE_HUNTER_LIMIT
+        echo "SHARK ERROR: CONS_EXPLORE_HUNTER_WAIT must be 1 to 255"
+        err
+    endif
+    if CONS_EXPLORE_HUNTER_SPEED < 1 || CONS_EXPLORE_HUNTER_SPEED > CONS_EXPLORE_HUNTER_FASTEST
+        echo "SHARK ERROR: CONS_EXPLORE_HUNTER_SPEED must be 1 to 4"
         err
     endif
     if CONS_EXPLORE_CRITICAL_SPEED < 1 || CONS_EXPLORE_CRITICAL_SPEED > CONS_EXPLORE_CRITICAL_NEVER

@@ -45,7 +45,7 @@ NextRow_Color   .byte   ; next color behind the boat's reflection
 WaterColor      .DS CONS_WATER_COLOR_ROWS
 BoatRipple_Idx  .DS CONS_BOAT_RIPPLE_LINES   ; which boat line to mirror on each line
 BoatRipple_Core .DS CONS_BOAT_RIPPLE_LINES   ; sun width behind it
-; ---- kept, for all kernals in bank 1
+; ---- kept, for all gameplay kernals
 ; The random number is first because it is made from the title's counters,
 ; which are still in RAM at that moment.
     seg.u Variables_Kept
@@ -93,6 +93,18 @@ OceanColor      .DS CONS_MAP_ROWS ; color of the water behind each map row
 ExploreSeconds  .byte   ; until kernal_encounter, 0 = go there at the next move
 ExploreFrames   .byte   ; left of this second
 PlayerMoved     .byte   ; not 0 when the player or the view moved on this frame
+HunterSeconds   .byte   ; in the closest range until the hunter comes, 0 = it is out
+HunterFrames    .byte   ; left of this second
+HunterX         .byte   ; same as for the player
+HunterY         .byte   ; 84 = below the map, out of sight
+HunterDirection .byte
+HunterPointer   .DS CONS_POINTER_SIZE
+HunterMask      .DS CONS_POINTER_SIZE
+DrawRow         .byte   ; map row being drawn
+DrawStep        .byte   ; step from the top being drawn
+RowPF           .DS CONS_EXPLORE_ROW_BYTES ; its 6 playfield bytes, left to right
+FreezeSeconds   .byte   ; until the encounter with everything standing still, 0 = not frozen
+FreezeFrames    .byte   ; left of this second
 ; ---- kernal_encounter
     seg.u Variables_Encounter
     org Variables_Kept_End
@@ -525,7 +537,7 @@ PromptRow SET PromptRow-CONS_PROMPT_ROW_STEP
     bpl .kernal_title_play         ; (2/3)
     jmp kernal_title               ; (3)
 .kernal_title_play
-    jmp Bank_Title_Switch+CONS_SWITCH_TO_GAME ; (3)
+    jmp Bank_Title_Switch+CONS_SWITCH_TO_EXPLORE ; (3)
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Subroutines
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -811,10 +823,10 @@ Bank_Title_Switch
     .word Bank_Title_Switch+CONS_SWITCH_TO_TITLE  ; reset vector
     .word Bank_Title_Switch+CONS_SWITCH_TO_TITLE  ; BRK vector
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; BANK 1, the rest of the game
+; BANK 1, the explore kernal
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-    org CONS_BANK_GAME_ORG
-    rorg CONS_BANK_GAME_START
+    org CONS_BANK_EXPLORE_ORG
+    rorg CONS_BANK_EXPLORE_START
 ;;;;;;;;;;;;;;;;;;;;;;;
 ; The player walks around a map wider than the screen, and the
 ; view pans along. The Game Reset switch goes back to
@@ -826,111 +838,138 @@ kernal_explore
 ; Underscan
     TIMER_SETUP CONS_EXPLORE_PRESCREEN_LINES ; the drawing opens with a WSYNC
 .kernal_explore_underscan
+    lda FreezeSeconds              ; (3)
+    bne .kernal_explore_underscan_frozen ; (2/3)
     jsr kernal_explore_move_water  ; (6)
+    jsr kernal_explore_time_beep   ; (6)
+    jsr kernal_explore_move_pulse  ; (6)
+.kernal_explore_underscan_frozen
     lda OceanColor                 ; (3) the band at the top
     sta COLUBK                     ; (3)
     lda #CONS_EXPLORE_PF           ; (2)
     sta COLUPF                     ; (3)
     lda #CONS_EXPLORE_PLAYER       ; (2)
     sta COLUP0                     ; (3)
-    lda #CONS_EXPLORE_LABEL        ; (2)
+    lda #CONS_EXPLORE_HUNTER       ; (2)
     sta COLUP1                     ; (3)
     lda #CONS_EXPLORE_PLAYER_COPIES ; (2)
     sta NUSIZ0                     ; (3)
-    jsr kernal_explore_time_beep   ; (6)
-    jsr kernal_explore_move_pulse  ; (6)
+    sta NUSIZ1                     ; (3)
+    lda #CONS_EXPLORE_TOGETHER     ; (2)
+    sta VDELP0                     ; (3) GRP0 now waits for the next write to GRP1
+    sta CXCLR                      ; (3)
     jsr kernal_explore_build_shells ; (6)
     lda PulseX                     ; (3)
     clc                            ; (2)
     adc #CONS_EXPLORE_BALL_SHIFT   ; (2)
     ldx #CONS_EXPLORE_PULSE_SPRITE ; (2)
     jsr kernal_explore_place_sprite ; (6)
-    lda #CONS_EXPLORE_LABEL_X_P1   ; (2)
-    ldx #CONS_EXPLORE_LABEL_SPRITE ; (2)
+    lda HunterX                    ; (3)
+    ldx #CONS_EXPLORE_HUNTER_SPRITE ; (2)
     jsr kernal_explore_place_sprite ; (6)
     lda PlayerX                    ; (3)
     ldx #CONS_EXPLORE_PLAYER_SPRITE ; (2)
     jsr kernal_explore_place_sprite ; (6)
     jsr kernal_explore_point_sprite ; (6)
+    jsr kernal_explore_point_hunter ; (6)
     jsr kernal_explore_point_map   ; (6)
+    sta HMCLR                      ; (3)
+    lda #CONS_EXPLORE_LABEL_SHIFT_P1 ; (2)
+    sta HMP1                       ; (3) for the label
     ldy #CONS_EXPLORE_FIRST_STEP   ; (2)
+    sty DrawRow                    ; (3)
+    sty DrawStep                   ; (3)
     lda (SpritePointer),y          ; (5)
     and (MaskPointer),y            ; (5)
-    sta NextGraphic                ; (3)
-    ldx #CONS_EXPLORE_FIRST_STEP   ; (2) X = step from the top, 2 lines each
-    ldy MapRow,x                   ; (4) Y = map row
+    sta GRP0                       ; (3)
+    lda (HunterPointer),y          ; (5)
+    and (HunterMask),y             ; (5)
+    tax                            ; (2) X = next line of the hunter
     TIMER_WAIT
     lda #CONS_EXPLORE_VBLANK_OFF   ; (2)
     sta VBLANK                     ; (3)
-    lda NextGraphic                ; (3)
+    ldy DrawRow                    ; (3)
+    lda (LeftPF0),y                ; (5)
+    jmp .kernal_explore_row        ; (3)
 ;;;;;;;;;;;;;;;;;;;;;;;
-; The map, 168 lines, 2 for each pass. The left and right half of
-; the screen are different, so each line writes all 6 playfield bytes,
-; and each one has to land after the beam used the old value and before
-; it needs the new one. No map read crosses a page.
-; The water color changes on the 2nd line of each row, where there is time.
+; The map, 168 lines, 8 for each pass. The left and right half of the
+; screen are different, so each line writes all 6 playfield bytes, and each
+; one has to land after the beam used the old value and before it needs the
+; new one. The 1st line of a row also copies them to RAM, which makes the
+; other 7 faster. Y = step, 2 lines each. The sprites change every 2 lines.
+; The water changes on the 3rd line of a row, where there is time.
+; MAP_LINE_LOOK and MAP_LINE_SHOW are in shark_macros.h.
 .kernal_explore_screen
-Map_Drawing
-    sta WSYNC                      ; (3)
-    sta GRP0                       ; (3) @3
-    lda (LeftPF0),y                ; (5)
-    sta PF0                        ; (3) @11, before 22
+    MAP_LINE_LOOK           ; line 8 of the row before
+    ldy DrawRow                    ; (3)
+    lda (LeftPF0),y                ; (5) @73, so the WSYNC ends right on 76
+.kernal_explore_row
+    sta WSYNC                      ; (3) line 1
+    stx GRP1                       ; (3) @3, both sprites change now
+    sta PF0                        ; (3) @6, before 22
+    sta RowPF+CONS_EXPLORE_ROW_LEFT_PF0 ; (3)
     lda (LeftPF1),y                ; (5)
-    sta PF1                        ; (3) @19, before 28
+    sta PF1                        ; (3) @17, before 28
+    sta RowPF+CONS_EXPLORE_ROW_LEFT_PF1 ; (3)
     lda (LeftPF2),y                ; (5)
-    sta PF2                        ; (3) @27, before 38
+    sta PF2                        ; (3) @28, before 38
+    sta RowPF+CONS_EXPLORE_ROW_LEFT_PF2 ; (3)
     lda (RightPF0),y               ; (5)
-    sta PF0                        ; (3) @35, 28 to 49
+    sta PF0                        ; (3) @39, 28 to 49
+    sta RowPF+CONS_EXPLORE_ROW_RIGHT_PF0 ; (3)
     lda (RightPF1),y               ; (5)
-    sta PF1                        ; (3) @43, 39 to 54
+    sta PF1                        ; (3) @50, 39 to 54
+    sta RowPF+CONS_EXPLORE_ROW_RIGHT_PF1 ; (3)
     lda (RightPF2),y               ; (5)
-    sta PF2                        ; (3) @51, 50 to 65
-    txa                            ; (2)
-    tay                            ; (2)
-    iny                            ; (2)
-    lda (SpritePointer),y          ; (5) 1 more if it crosses a page
-    and (MaskPointer),y            ; (5) 1 more if it crosses a page
-    sta NextGraphic                ; (3) @72 at the latest
-    sta WSYNC                      ; (3)
-    ldy MapRow,x                   ; (4)
-    lda OceanColor,y               ; (4)
-    sta COLUBK                     ; (3) @11, before 22
-    lda (LeftPF0),y                ; (5)
+    sta PF2                        ; (3) @61, 50 to 65
+    sta RowPF+CONS_EXPLORE_ROW_RIGHT_PF2 ; (3)
+    ldy DrawStep                   ; (3)
+    iny                            ; (2) @69
+    MAP_LINE_LOOK           ; line 2
+    sta WSYNC                      ; (3) line 3
+    stx GRP1                       ; (3) @3
+    ldx DrawRow                    ; (3)
+    lda OceanColor,x               ; (4)
+    sta COLUBK                     ; (3) @13, before 22
+    lda RowPF+CONS_EXPLORE_ROW_LEFT_PF0 ; (3)
     sta PF0                        ; (3) @19
-    lda (LeftPF1),y                ; (5)
-    sta PF1                        ; (3) @27
-    lda (LeftPF2),y                ; (5)
-    sta PF2                        ; (3) @35
-    lda (RightPF0),y               ; (5)
-    sta PF0                        ; (3) @43
-    lda (RightPF1),y               ; (5)
-    sta PF1                        ; (3) @51
-    lda (RightPF2),y               ; (5)
-    sta PF2                        ; (3) @59
-    inx                            ; (2)
-    ldy MapRow,x                   ; (4) next map row, or the same one again
-    lda NextGraphic                ; (3)
-    cpx #CONS_EXPLORE_STEPS        ; (2)
-    bne .kernal_explore_screen     ; (2/3) @73, so the WSYNC ends right on 76
-Map_Drawing_End
-    if >Map_Drawing != >Map_Drawing_End
-        echo "SHARK ERROR: the drawing of the explore map crosses a page, which makes it 1 cycle too slow"
-        err
-    endif
+    lda RowPF+CONS_EXPLORE_ROW_LEFT_PF1 ; (3)
+    sta PF1                        ; (3) @25
+    lda RowPF+CONS_EXPLORE_ROW_LEFT_PF2 ; (3)
+    sta PF2                        ; (3) @31
+    lda RowPF+CONS_EXPLORE_ROW_RIGHT_PF0 ; (3)
+    sta PF0                        ; (3) @37
+    lda RowPF+CONS_EXPLORE_ROW_RIGHT_PF1 ; (3)
+    sta PF1                        ; (3) @43
+    SLEEP CONS_EXPLORE_WATER_DELAY ; (3)
+    lda RowPF+CONS_EXPLORE_ROW_RIGHT_PF2 ; (3)
+    sta PF2                        ; (3) @52
+    iny                            ; (2)
+    MAP_LINE_LOOK           ; line 4
+    MAP_LINE_SHOW           ; line 5
+    inc DrawRow                    ; (5) @63
+    MAP_LINE_LOOK           ; line 6
+    MAP_LINE_SHOW           ; line 7
+    sty DrawStep                   ; (3)
+    cpy #CONS_EXPLORE_STEPS        ; (2)
+    beq .kernal_explore_screen_end ; (2/3)
+    jmp .kernal_explore_screen     ; (3) @68
+.kernal_explore_screen_end
+    MAP_LINE_LOOK           ; line 8 of the last row
     sta WSYNC                      ; (3)
+    lda #CONS_EXPLORE_SCREEN_CLEAR ; (2)
+    sta GRP1                       ; (3) @5, also clears the player, GRP0 is 0 here
 ;;;;;;;;;;;;;;;;;;;;;;;
 ; The gap between the map and the red line, left out when it is 0
 ; The pulse is the ball, which has the color of the playfield. On each
 ; line X = lines from the red line, and the pulse shows when PulseReach
 ; is more than that.
     if CONS_EXPLORE_LINE_GAP > CONS_EXPLORE_NO_LINES
-    lda #CONS_EXPLORE_GAP          ; (2)
-    sta COLUBK                     ; (3) @5
-    lda #CONS_EXPLORE_SCREEN_CLEAR ; (2)
-    sta GRP0                       ; (3) @10, before 22
-    sta PF0                        ; (3) @13, before 22
-    sta PF1                        ; (3) @16, before 28
-    sta PF2                        ; (3) @19, before 38
+    sta PF0                        ; (3) @8, before 22
+    sta PF1                        ; (3) @11, before 28
+    sta PF2                        ; (3) @14, before 38
+    ldx #CONS_EXPLORE_GAP          ; (2)
+    stx COLUBK                     ; (3) @19
     ldx #CONS_EXPLORE_PULSE        ; (2)
     stx COLUPF                     ; (3) @24
     ldx #CONS_EXPLORE_LINE_GAP     ; (2) A is still 0, which hides the pulse
@@ -948,31 +987,39 @@ Map_Drawing_End
     bne .kernal_explore_gap        ; (2/3) @7 when done
     endif
 ; The red line, a full playfield. The background changes
-; behind it, so the switch does not show.
+; behind it, so the switch does not show. Player 1 is free now, so its
+; size, color and rough place change for the label. Without a gap all this
+; is 2 cycles earlier, which CONS_EXPLORE_LABEL_SHIFT_P1 makes up for.
     lda #CONS_EXPLORE_LINE         ; (2)
     sta COLUPF                     ; (3) @12
     lda #CONS_EXPLORE_LINE_FULL    ; (2)
     sta PF0                        ; (3) @17, before 22
     sta PF1                        ; (3) @20
     sta PF2                        ; (3) @23
-    lda #CONS_EXPLORE_SCREEN_CLEAR ; (2)
-    sta GRP0                       ; (3) @28, or @21 without a gap
+    lda #CONS_EXPLORE_APART        ; (2)
+    sta RESP1                      ; (3) @28
+    sta VDELP0                     ; (3) GRP0 works at once again
     lda #CONS_EXPLORE_BELOW        ; (2)
-    sta COLUBK                     ; (3) @33
+    sta COLUBK                     ; (3) @36
+    lda #CONS_EXPLORE_LABEL_COPIES ; (2)
+    sta NUSIZ1                     ; (3)
+    lda #CONS_EXPLORE_LABEL        ; (2)
+    sta COLUP1                     ; (3) @46
     ldx #CONS_EXPLORE_UNDER_LINE   ; (2)
     PULSE_GRAPHIC
     tay                            ; (2) Y = pulse on the 1st line below
     SKIP_SCANLINES CONS_EXPLORE_LINE_LINES
 ; The space under the line. Player 0 is free now, so its place, size and
 ; color change for the label.
-    sty ENABL                      ; (3) @7
+    sta HMOVE                      ; (3) @7, player 1 to pixel 23
+    sty ENABL                      ; (3) @10
     lda #CONS_EXPLORE_SCREEN_CLEAR ; (2)
-    sta PF0                        ; (3) @12, before 22
-    sta PF1                        ; (3) @15
-    sta PF2                        ; (3) @18
-    lda #CONS_EXPLORE_PULSE        ; (2)
-    sta COLUPF                     ; (3) @23
+    sta PF0                        ; (3) @15, before 22
+    sta PF1                        ; (3) @18
+    ldx #CONS_EXPLORE_PULSE        ; (2)
+    stx COLUPF                     ; (3) @23
     sta RESP0                      ; (3) @26, puts it at pixel 15
+    sta PF2                        ; (3) @29, before 38
     lda #CONS_EXPLORE_LABEL_COPIES ; (2)
     sta NUSIZ0                     ; (3)
     lda #CONS_EXPLORE_LABEL        ; (2)
@@ -1027,20 +1074,31 @@ Map_Drawing_End
     sta GRP0                       ; (3)
     sta GRP1                       ; (3)
     sta ENABL                      ; (3)
+    lda FreezeSeconds              ; (3)
+    bne .kernal_explore_overscan_frozen ; (2/3)
     lda #CONS_EXPLORE_NOT_MOVED    ; (2)
     sta PlayerMoved                ; (3)
     jsr kernal_explore_read_joystick ; (6)
     jsr kernal_explore_pick_target ; (6)
     jsr kernal_explore_find_speed  ; (6)
     jsr kernal_explore_count_down  ; (6)
+    jsr kernal_explore_move_hunter ; (6)
+.kernal_explore_overscan_frozen
     TIMER_WAIT
     lda SWCHB                      ; (4)
     and #CONS_EXPLORE_RESET_SWITCH ; (2) reads 0 when pressed
     beq .kernal_explore_quit       ; (2/3)
-; The encounter comes when the time is up, but only on a frame where the
-; player moves, and never in the critical range.
+    lda FreezeSeconds              ; (3)
+    bne .kernal_explore_frozen     ; (2/3)
+; The encounter comes when the hunter touches the player
+    bit CXPPMM                     ; (3)
+    bmi .kernal_explore_leave      ; (2/3)
+; or when the time is up, but only on a frame where the player moves, and
+; never in the critical range or while the hunter is out.
     lda ExploreSeconds             ; (3)
     bne .kernal_explore_stay       ; (2/3)
+    lda HunterSeconds              ; (3)
+    beq .kernal_explore_stay       ; (2/3)
     lda PlayerMoved                ; (3)
     beq .kernal_explore_stay       ; (2/3)
     lda PulseSpeed                 ; (3)
@@ -1049,9 +1107,28 @@ Map_Drawing_End
 .kernal_explore_stay
     jmp kernal_explore             ; (3)
 .kernal_explore_leave
-    jmp kernal_encounter_start     ; (3)
+; First everything stands still for a while, without sound
+    if CONS_EXPLORE_FREEZE_SECONDS > CONS_EXPLORE_NO_FREEZE
+    lda #CONS_EXPLORE_BEEP_OFF     ; (2)
+    sta AUDV0                      ; (3)
+    lda #CONS_EXPLORE_FREEZE_SECONDS ; (2)
+    sta FreezeSeconds              ; (3)
+    lda #CONS_EXPLORE_FREEZE_SECOND ; (2)
+    sta FreezeFrames               ; (3)
+    jmp kernal_explore             ; (3)
+    endif
+.kernal_explore_go
+    jmp Bank_Explore_Switch+CONS_SWITCH_TO_ENCOUNTER ; (3)
+.kernal_explore_frozen
+    dec FreezeFrames               ; (5)
+    bne .kernal_explore_stay       ; (2/3)
+    lda #CONS_EXPLORE_FREEZE_SECOND ; (2)
+    sta FreezeFrames               ; (3)
+    dec FreezeSeconds              ; (5)
+    beq .kernal_explore_go         ; (2/3)
+    jmp kernal_explore             ; (3)
 .kernal_explore_quit
-    jmp Bank_Game_Switch+CONS_SWITCH_TO_TITLE ; (3)
+    jmp Bank_Explore_Switch+CONS_SWITCH_TO_TITLE ; (3)
 ;;;;;;;;;;;;;;;;;;;;;;;
 ; Sets everything up, during 1 black frame. It is down here so that the
 ; drawing above stays inside one page when this grows.
@@ -1102,8 +1179,11 @@ kernal_explore_return
     sta REFP0                      ; (3)
     sta REFP1                      ; (3)
     sta BeepTimer                  ; (3)
-    lda #CONS_EXPLORE_LABEL_COPIES ; (2)
-    sta NUSIZ1                     ; (3)
+    sta HunterX                    ; (3)
+    sta HunterDirection            ; (3)
+    sta FreezeSeconds              ; (3)
+    lda #CONS_EXPLORE_HUNTER_AWAY  ; (2)
+    sta HunterY                    ; (3)
     lda #CONS_EXPLORE_PULSE_FIRST_SPEED ; (2)
     sta PulseSpeed                 ; (3)
     lda #CONS_EXPLORE_TARGET_NONE  ; (2)
@@ -1121,49 +1201,10 @@ kernal_explore_return
     dey                            ; (2)
     bpl .kernal_explore_start_water ; (2/3)
     jsr kernal_explore_pick_wait   ; (6)
+    jsr kernal_explore_reset_hunter ; (6)
     TIMER_WAIT
     SKIP_SCANLINES CONS_EXPLORE_SET_UP_REST ; up to a full frame
     jmp kernal_explore             ; (3)
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; The next piece of gameplay. For now it is an empty screen that waits,
-; and then goes back to the map. The Game Reset switch goes to the title.
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-kernal_encounter_start
-    lda #CONS_ENCOUNTER_SOUND_OFF  ; (2) the map may have been beeping
-    sta AUDV0                      ; (3)
-    lda #CONS_ENCOUNTER_SECONDS    ; (2)
-    sta EncounterSeconds           ; (3)
-    lda #CONS_ENCOUNTER_SECOND     ; (2)
-    sta EncounterFrames            ; (3)
-kernal_encounter
-    lda #CONS_ENCOUNTER_VBLANK_ON  ; (2)
-    sta VBLANK                     ; (3)
-    VERTICAL_SYNC           ; 4 WSYNCs, 3 lines of VSYNC
-; Underscan
-    TIMER_SETUP CONS_ENCOUNTER_PRESCREEN_LINES
-    lda #CONS_ENCOUNTER_BG         ; (2)
-    sta COLUBK                     ; (3)
-    TIMER_WAIT
-    lda #CONS_ENCOUNTER_VBLANK_OFF ; (2)
-    sta VBLANK                     ; (3)
-; The screen
-    SKIP_SCANLINES CONS_ENCOUNTER_LINES
-; Overscan
-    lda #CONS_ENCOUNTER_VBLANK_ON  ; (2)
-    sta VBLANK                     ; (3)
-    TIMER_SETUP CONS_ENCOUNTER_OFFSCREEN_LINES
-    jsr kernal_encounter_count_down ; (6)
-    TIMER_WAIT
-    lda SWCHB                      ; (4)
-    and #CONS_ENCOUNTER_RESET_SWITCH ; (2) reads 0 when pressed
-    beq .kernal_encounter_quit     ; (2/3)
-    lda EncounterSeconds           ; (3)
-    beq .kernal_encounter_leave    ; (2/3)
-    jmp kernal_encounter           ; (3)
-.kernal_encounter_leave
-    jmp kernal_explore_return      ; (3)
-.kernal_encounter_quit
-    jmp Bank_Game_Switch+CONS_SWITCH_TO_TITLE ; (3)
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Subroutines, bank 1
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1171,11 +1212,11 @@ kernal_encounter
 ; player 1 or 4 for the ball, which lands 1 pixel to the left.
 ; Takes 2 lines, 3 near the right edge.
 kernal_explore_place_sprite
-    sta HMCLR                      ; (3)
     sta WSYNC                      ; (3)
-    SLEEP CONS_EXPLORE_HPOS_DELAY ; (3)
+    sta HMCLR                      ; (3) not before the WSYNC, the last HMOVE may still be busy
     sec                            ; (2)
 .kernal_explore_place_sprite_loop
+Place_Sprite_Loop
     sbc #CONS_EXPLORE_HPOS_DIVISOR ; (2)
     bcs .kernal_explore_place_sprite_loop ; (2/3)
     eor #CONS_EXPLORE_HPOS_FINE_FLIP ; (2)
@@ -1183,6 +1224,11 @@ kernal_explore_place_sprite
     asl                            ; (2)
     asl                            ; (2)
     asl                            ; (2)
+Place_Sprite_Loop_End
+    if >Place_Sprite_Loop != >Place_Sprite_Loop_End
+        echo "SHARK ERROR: the loop in kernal_explore_place_sprite crosses a page, which puts sprites in the wrong place"
+        err
+    endif
     sta RESP0,x                    ; (4) coarse position
     sta HMP0,x                     ; (4) fine position
     sta WSYNC                      ; (3)
@@ -1309,6 +1355,25 @@ kernal_explore_point_sprite
     sta MaskPointer+CONS_POINTER_HIGH ; (3)
     rts                            ; (6)
 ;;;;;;;;;;;;;;;;;;;;;;;
+; The same for the hunter
+kernal_explore_point_hunter
+    ldx HunterDirection            ; (3)
+    sec                            ; (2)
+    lda Hunter_Low,x               ; (4)
+    sbc HunterY                    ; (3)
+    sta HunterPointer              ; (3)
+    lda Hunter_High,x              ; (4)
+    sbc #CONS_EXPLORE_NO_CARRY     ; (2)
+    sta HunterPointer+CONS_POINTER_HIGH ; (3)
+    sec                            ; (2)
+    lda #<PlayerMask               ; (2)
+    sbc HunterY                    ; (3)
+    sta HunterMask                 ; (3)
+    lda #>PlayerMask               ; (2)
+    sbc #CONS_EXPLORE_NO_CARRY     ; (2)
+    sta HunterMask+CONS_POINTER_HIGH ; (3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
 ; Points at the 6 columns of map bytes that show at this pan. 84 cycles.
 kernal_explore_point_map
     ldx Camera                     ; (3)
@@ -1406,6 +1471,15 @@ kernal_explore_move_player
     bne .kernal_explore_move_player_undo ; (2/3)
     lda #CONS_EXPLORE_PAN_SPEED    ; (2)
     sta PlayerTimer                ; (3) as long as walking 8 pixels takes
+    ldx PlayerDirection            ; (3) the hunter stays where it is on the map
+    lda HunterX                    ; (3)
+    clc                            ; (2)
+    adc HunterPan,x                ; (4)
+    cmp #CONS_EXPLORE_WIDTH_LIMIT  ; (2)
+    bcc .kernal_explore_move_player_hunter ; (2/3)
+    lda HunterFrom,x               ; (4) or at the edge, when that is off the screen
+.kernal_explore_move_player_hunter
+    sta HunterX                    ; (3)
     lda #CONS_EXPLORE_MOVED        ; (2)
     sta PlayerMoved                ; (3)
     rts                            ; (6)
@@ -1626,6 +1700,8 @@ kernal_explore_pick_wait
 kernal_explore_count_down
     lda ExploreSeconds             ; (3)
     beq .kernal_explore_count_down_done ; (2/3)
+    lda HunterSeconds              ; (3)
+    beq .kernal_explore_count_down_done ; (2/3) the hunter is out
     lda PulseSpeed                 ; (3)
     cmp #CONS_EXPLORE_CRITICAL_SPEED ; (2)
     bcs .kernal_explore_count_down_done ; (2/3)
@@ -1637,14 +1713,74 @@ kernal_explore_count_down
 .kernal_explore_count_down_done
     rts                            ; (6)
 ;;;;;;;;;;;;;;;;;;;;;;;
-; Counts down to going back to the map
-kernal_encounter_count_down
-    dec EncounterFrames            ; (5)
-    bne .kernal_encounter_count_down_done ; (2/3)
-    lda #CONS_ENCOUNTER_SECOND     ; (2)
-    sta EncounterFrames            ; (3)
-    dec EncounterSeconds           ; (5)
-.kernal_encounter_count_down_done
+; The hunter. It waits until the player has been in the closest range for
+; CONS_EXPLORE_HUNTER_WAIT seconds without a break, and then comes from the
+; edge of the screen behind the player. From then on it goes straight for
+; the player, over walls, until they touch.
+kernal_explore_move_hunter
+    lda HunterSeconds              ; (3)
+    beq .kernal_explore_move_hunter_chase ; (2/3)
+    lda PulseSpeed                 ; (3)
+    cmp #CONS_EXPLORE_HUNTER_RANGE ; (2)
+    bcc kernal_explore_reset_hunter ; (2/3)
+    dec HunterFrames               ; (5)
+    bne .kernal_explore_move_hunter_done ; (2/3)
+    lda #CONS_EXPLORE_HUNTER_SECOND ; (2)
+    sta HunterFrames               ; (3)
+    dec HunterSeconds              ; (5)
+    bne .kernal_explore_move_hunter_done ; (2/3)
+    ldx PlayerDirection            ; (3) here it comes
+    stx HunterDirection            ; (3)
+    lda PlayerX                    ; (3)
+    sta HunterX                    ; (3)
+    lda PlayerY                    ; (3)
+    sta HunterY                    ; (3)
+    lda HunterFrom,x               ; (4)
+    cpx #CONS_DIRECTION_LEFT       ; (2)
+    bcs .kernal_explore_move_hunter_side ; (2/3)
+    sta HunterY                    ; (3)
+    rts                            ; (6)
+.kernal_explore_move_hunter_side
+    sta HunterX                    ; (3)
+.kernal_explore_move_hunter_done
+    rts                            ; (6)
+.kernal_explore_move_hunter_chase
+    ldy #CONS_EXPLORE_HUNTER_SPEED ; (2)
+.kernal_explore_move_hunter_step
+    lda HunterY                    ; (3)
+    cmp PlayerY                    ; (3)
+    beq .kernal_explore_move_hunter_x ; (2/3)
+    ldx #CONS_DIRECTION_UP         ; (2)
+    bcs .kernal_explore_move_hunter_up ; (2/3)
+    inc HunterY                    ; (5)
+    inc HunterY                    ; (5) the next line takes 1 off again
+    inx                            ; (2) X = down
+.kernal_explore_move_hunter_up
+    dec HunterY                    ; (5)
+    stx HunterDirection            ; (3)
+.kernal_explore_move_hunter_x
+    lda HunterX                    ; (3)
+    cmp PlayerX                    ; (3)
+    beq .kernal_explore_move_hunter_next ; (2/3)
+    ldx #CONS_DIRECTION_LEFT       ; (2)
+    bcs .kernal_explore_move_hunter_left ; (2/3)
+    inc HunterX                    ; (5)
+    inc HunterX                    ; (5)
+    inx                            ; (2) X = right
+.kernal_explore_move_hunter_left
+    dec HunterX                    ; (5)
+    stx HunterDirection            ; (3)
+.kernal_explore_move_hunter_next
+    dey                            ; (2)
+    bne .kernal_explore_move_hunter_step ; (2/3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Starts the wait for the hunter from the top
+kernal_explore_reset_hunter
+    lda #CONS_EXPLORE_HUNTER_WAIT  ; (2)
+    sta HunterSeconds              ; (3)
+    lda #CONS_EXPLORE_HUNTER_SECOND ; (2)
+    sta HunterFrames               ; (3)
     rts                            ; (6)
 ;;;;;;;;;;;;;;;;;;;;;;;
 ; Works out how far the player is from the target, and which tracker
@@ -1701,15 +1837,100 @@ kernal_explore_find_speed
 ; Data, bank 1
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
     include "./includes/shark/kernal_explore_data.h"
-Bank_Game_End
+Bank_Explore_End
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Epilogue, bank 1
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-    org CONS_BANK_GAME_ORG+CONS_SWITCH_OFFSET
-    rorg CONS_BANK_GAME_START+CONS_SWITCH_OFFSET
-Bank_Game_Switch
+    org CONS_BANK_EXPLORE_ORG+CONS_SWITCH_OFFSET
+    rorg CONS_BANK_EXPLORE_START+CONS_SWITCH_OFFSET
+Bank_Explore_Switch
     BANK_SWITCH
-    org CONS_BANK_GAME_ORG+CONS_VECTORS_OFFSET
-    rorg CONS_BANK_GAME_START+CONS_VECTORS_OFFSET
-    .word Bank_Game_Switch+CONS_SWITCH_TO_TITLE  ; reset vector
-    .word Bank_Game_Switch+CONS_SWITCH_TO_TITLE  ; BRK vector
+    org CONS_BANK_EXPLORE_ORG+CONS_VECTORS_OFFSET
+    rorg CONS_BANK_EXPLORE_START+CONS_VECTORS_OFFSET
+    .word Bank_Explore_Switch+CONS_SWITCH_TO_TITLE  ; reset vector
+    .word Bank_Explore_Switch+CONS_SWITCH_TO_TITLE  ; BRK vector
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; BANK 2, the encounter kernal
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    org CONS_BANK_ENCOUNTER_ORG
+    rorg CONS_BANK_ENCOUNTER_START
+;;;;;;;;;;;;;;;;;;;;;;;
+; The next piece of gameplay. For now it is an empty screen that waits,
+; and then goes back to the map. The Game Reset switch goes to the title.
+kernal_encounter_start
+    lda #CONS_ENCOUNTER_SOUND_OFF  ; (2) the map may have been beeping
+    sta AUDV0                      ; (3)
+    lda #CONS_ENCOUNTER_SECONDS    ; (2)
+    sta EncounterSeconds           ; (3)
+    lda #CONS_ENCOUNTER_SECOND     ; (2)
+    sta EncounterFrames            ; (3)
+kernal_encounter
+    lda #CONS_ENCOUNTER_VBLANK_ON  ; (2)
+    sta VBLANK                     ; (3)
+    VERTICAL_SYNC           ; 4 WSYNCs, 3 lines of VSYNC
+; Underscan
+    TIMER_SETUP CONS_ENCOUNTER_PRESCREEN_LINES
+    lda #CONS_ENCOUNTER_BG         ; (2)
+    sta COLUBK                     ; (3)
+    TIMER_WAIT
+    lda #CONS_ENCOUNTER_VBLANK_OFF ; (2)
+    sta VBLANK                     ; (3)
+; The screen
+    SKIP_SCANLINES CONS_ENCOUNTER_LINES
+; Overscan
+    lda #CONS_ENCOUNTER_VBLANK_ON  ; (2)
+    sta VBLANK                     ; (3)
+    TIMER_SETUP CONS_ENCOUNTER_OFFSCREEN_LINES
+    jsr kernal_encounter_count_down ; (6)
+    TIMER_WAIT
+    lda SWCHB                      ; (4)
+    and #CONS_ENCOUNTER_RESET_SWITCH ; (2) reads 0 when pressed
+    beq .kernal_encounter_quit     ; (2/3)
+    lda EncounterSeconds           ; (3)
+    beq .kernal_encounter_leave    ; (2/3)
+    jmp kernal_encounter           ; (3)
+.kernal_encounter_leave
+    jmp Bank_Encounter_Switch+CONS_SWITCH_TO_EXPLORE_RETURN ; (3)
+.kernal_encounter_quit
+    jmp Bank_Encounter_Switch+CONS_SWITCH_TO_TITLE ; (3)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Subroutines, bank 2
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Counts down to going back to the map
+kernal_encounter_count_down
+    dec EncounterFrames            ; (5)
+    bne .kernal_encounter_count_down_done ; (2/3)
+    lda #CONS_ENCOUNTER_SECOND     ; (2)
+    sta EncounterFrames            ; (3)
+    dec EncounterSeconds           ; (5)
+.kernal_encounter_count_down_done
+    rts                            ; (6)
+Bank_Encounter_End
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Epilogue, bank 2
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    org CONS_BANK_ENCOUNTER_ORG+CONS_SWITCH_OFFSET
+    rorg CONS_BANK_ENCOUNTER_START+CONS_SWITCH_OFFSET
+Bank_Encounter_Switch
+    BANK_SWITCH
+    org CONS_BANK_ENCOUNTER_ORG+CONS_VECTORS_OFFSET
+    rorg CONS_BANK_ENCOUNTER_START+CONS_VECTORS_OFFSET
+    .word Bank_Encounter_Switch+CONS_SWITCH_TO_TITLE  ; reset vector
+    .word Bank_Encounter_Switch+CONS_SWITCH_TO_TITLE  ; BRK vector
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; BANK 3, free. It only knows the way to the title, for when the console
+; starts here.
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    org CONS_BANK_FREE_ORG
+    rorg CONS_BANK_FREE_START
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Epilogue, bank 3
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    org CONS_BANK_FREE_ORG+CONS_SWITCH_OFFSET
+    rorg CONS_BANK_FREE_START+CONS_SWITCH_OFFSET
+Bank_Free_Switch
+    BANK_SWITCH
+    org CONS_BANK_FREE_ORG+CONS_VECTORS_OFFSET
+    rorg CONS_BANK_FREE_START+CONS_VECTORS_OFFSET
+    .word Bank_Free_Switch+CONS_SWITCH_TO_TITLE  ; reset vector
+    .word Bank_Free_Switch+CONS_SWITCH_TO_TITLE  ; BRK vector
