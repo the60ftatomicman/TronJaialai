@@ -1,0 +1,546 @@
+    processor 6502
+    include "./includes/vcs.h"
+    include "./includes/macro.h"
+    include "./includes/xmacro.h"
+    include "./includes/colors.h"
+    include "./includes/constants.h"
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Constants
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    include "./includes/shark/shark_constants.h"
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Macros
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;--------
+; BEACH_PLAYFIELD
+; Draws one line of a playfield that differs left and right.
+; X = beach line. Must start 7 cycles into the line, takes 49 cycles.
+; The grass on the left is written between the playfield writes.
+    MAC BEACH_PLAYFIELD
+    lda Beach_Left_PF0,x    ; (4)
+    sta PF0                 ; (3) @14, before 22
+    lda Beach_Left_PF1,x    ; (4)
+    sta PF1                 ; (3) @21, before 28
+    lda Grass_Left,x        ; (4)
+    sta GRP0                ; (3) @28
+    lda Beach_Left_PF2,x    ; (4)
+    sta PF2                 ; (3) @35, before 38
+    lda Beach_Right_PF0,x   ; (4)
+    sta PF0                 ; (3) @42, 28 to 49
+    lda Beach_Right_PF1,x   ; (4)
+    sta PF1                 ; (3) @49, 39 to 54
+    lda Beach_Right_PF2,x   ; (4)
+    sta PF2                 ; (3) @56, 50 to 65
+    ENDM
+;--------
+; PROMPT_LINE
+; Draws one line of the 48 pixel wide prompt, after a WSYNC.
+; Changes A, X and Y. Written out for each line instead of looping,
+; because all three registers hold graphics.
+; usage: PROMPT_LINE line, where 0 is the bottom line
+    MAC PROMPT_LINE
+.LINE   SET {1}
+    sta WSYNC               ; (3)
+    lda Prompt_0+.LINE      ; (4)
+    sta GRP0                ; (3) @7
+    lda Prompt_1+.LINE      ; (4)
+    sta GRP1                ; (3) @14
+    lda Prompt_2+.LINE      ; (4)
+    sta GRP0                ; (3) @21
+    lda Prompt_3+.LINE      ; (4)
+    ldx Prompt_4+.LINE      ; (4)
+    ldy Prompt_5+.LINE      ; (4) @33
+    SLEEP CONS_PROMPT_DELAY     ; (24) @57
+    sta GRP1                ; (3) @60, these four can't move
+    stx GRP0                ; (3) @63
+    sty GRP1                ; (3) @66
+    sta GRP0                ; (3) @69, only pushes out the last one
+    ENDM
+;--------
+; BLANK_LINES
+; Waits this many lines, 0 is allowed. Changes X.
+; usage: BLANK_LINES lines
+    MAC BLANK_LINES
+    if {1}
+        SKIP_SCANLINES {1}  ; (2) then (8 per line)
+    endif
+    ENDM
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Variables (RAM $80-$FF, shared with the stack)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    seg.u Variables
+    org CONS_RAM_START
+TempByte_a      .byte
+TempByte_b      .byte
+FrameCount      .byte
+RippleTimer     .byte
+RipplePhase     .byte   ; 0-31, moves ripples towards the beach
+ShadeTimer      .byte
+ShadePhase      .byte   ; 0-31, moves dark bands towards the horizon
+NextRow_Left    .byte   ; next water row, worked out one row ahead
+NextRow_Right   .byte
+NextRow_Core    .byte
+NextRow_Color   .byte
+WaterColor      .DS CONS_WATER_COLOR_ROWS
+BoatRipple_Idx  .DS CONS_BOAT_RIPPLE_LINES   ; which boat line to mirror on each line
+BoatRipple_Core .DS CONS_BOAT_RIPPLE_LINES   ; sun width behind it
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Main loop
+; (n) is the cycles a line takes, @n is the cycle it ends on
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    seg Code
+    org CONS_ROM_START
+
+Start
+    CLEAN_START             ; (2569) + 1 WSYNC
+    lda #CONS_RIPPLE_SPEED         ; (2)
+    sta RippleTimer                ; (3)
+    lda #CONS_SHADE_SPEED          ; (2)
+    sta ShadeTimer                 ; (3)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+kernal_title
+    lda #CONS_VBLANK_ON            ; (2)
+    sta VBLANK                     ; (3)
+    VERTICAL_SYNC           ; 4 WSYNCs, 3 lines of VSYNC
+;;;;;;;;;;;;;;;;;;;;;;;
+; Underscan
+    TIMER_SETUP CONS_TITLE_PRESCREEN_LINES  ; the sky loop opens with a WSYNC
+    lda #CONS_SUN_LEFT_X           ; (2)
+    ldx #CONS_SUN_LEFT_PLAYER      ; (2) player 0 = left edge of the sun
+    jsr SetHorizPos                ; (6)
+    lda #CONS_SUN_RIGHT_X          ; (2)
+    ldx #CONS_SUN_RIGHT_PLAYER     ; (2) player 1 = right edge of the sun
+    jsr SetHorizPos                ; (6)
+    jsr kernal_title_setup_water_colors ; (6)
+    lda #CONS_SCENE_CTRLPF         ; (2)
+    sta CTRLPF                     ; (3) mirrored playfield
+    lda #CONS_SUN_NUSIZ            ; (2)
+    sta NUSIZ0                     ; (3) double width
+    sta NUSIZ1                     ; (3)
+    lda #CONS_SUN_RIGHT_REFP       ; (2)
+    sta REFP1                      ; (3) right edge is the left edge flipped
+    ldx #CONS_SKY_TOP_ROW          ; (2)
+    TIMER_WAIT
+    lda #CONS_VBLANK_OFF           ; (2)
+    sta VBLANK                     ; (3)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Sky and the top of the sun, down to row 9
+.kernal_title_sky
+    sta WSYNC                      ; (3)
+    lda SkyColors,x                ; (4)
+    sta COLUBK                     ; (3) @7
+    lda SunColors,x                ; (4)
+    sta COLUPF                     ; (3)
+    sta COLUP0                     ; (3)
+    sta COLUP1                     ; (3) @20
+    lda SunCore,x                  ; (4)
+    sta PF2                        ; (3) @27
+    ldy SunWidth,x                 ; (4)
+    lda EdgePattern+CONS_EDGE_BIAS,y ; (4)
+    sta GRP0                       ; (3)
+    sta GRP1                       ; (3) @41, sun starts at 41
+    sta WSYNC                      ; (3)
+    dex                            ; (2)
+    cpx #CONS_SKY_LOOP_END         ; (2)
+    bne .kernal_title_sky          ; (2/3)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Rows 8 and 7, the players change from sun edges to boat
+    sta WSYNC                      ; (3)
+    lda SkyColors,x                ; (4)
+    sta COLUBK                     ; (3) @7
+    lda #CONS_SUN_EDGE_CLEAR       ; (2)
+    sta GRP0                       ; (3)
+    sta GRP1                       ; (3) @15
+    lda #CONS_SUN_WIDE_PF2         ; (2)
+    sta PF2                        ; (3) @20
+    lda SunColors,x                ; (4)
+    sta COLUPF                     ; (3) @27
+    sta WSYNC                      ; (3)
+    lda #CONS_BOAT_SETUP           ; (2)
+    sta NUSIZ0                     ; (3) normal width
+    sta NUSIZ1                     ; (3)
+    sta REFP1                      ; (3)
+    sta COLUP0                     ; (3) boat is a black silhouette
+    sta COLUP1                     ; (3) @17
+    SLEEP CONS_BOAT_POS_DELAY   ; (27) @44
+    sta RESP0                      ; (3) @47, puts player 0 right beside player 1
+    dex                            ; (2)
+    sta WSYNC                      ; (3)
+    lda SkyColors,x                ; (4)
+    sta COLUBK                     ; (3) @7
+    lda SunColors,x                ; (4)
+    sta COLUPF                     ; (3) @14
+    sta WSYNC                      ; (3)
+    ldx #CONS_BOAT_TOP_LINE        ; (2)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Rows 6 to 0, the boat in front of the sun, 14 lines
+.kernal_title_boat
+    txa                            ; (2)
+    lsr                            ; (2)
+    tay                            ; (2) row = line / 2
+    sta WSYNC                      ; (3)
+    lda SkyColors,y                ; (4)
+    sta COLUBK                     ; (3) @7
+    lda Boat_Left+CONS_BOAT_CENTER_COPY,x ; (4)
+    sta GRP0                       ; (3) @14
+    lda Boat_Right+CONS_BOAT_CENTER_COPY,x ; (4)
+    sta GRP1                       ; (3) @21
+    lda SunColors,y                ; (4)
+    sta COLUPF                     ; (3) @28
+    dex                            ; (2)
+    bpl .kernal_title_boat         ; (2/3)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Horizon. Water rows 0 to 6, the boat upside down, 14 lines
+    ldx #CONS_BOAT_REFLECT_FIRST   ; (2)
+.kernal_title_boat_reflection
+    txa                            ; (2)
+    lsr                            ; (2)
+    tay                            ; (2) row = line / 2
+    sta WSYNC                      ; (3)
+    lda WaterColor,y               ; (4)
+    sta COLUBK                     ; (3) @7
+    lda BoatRipple_Core,x          ; (4)
+    sta PF2                        ; (3) @14
+    ldy BoatRipple_Idx,x           ; (4)
+    lda Boat_Left,y                ; (4)
+    sta GRP0                       ; (3) @25
+    lda Boat_Right,y               ; (4)
+    sta GRP1                       ; (3) @32
+    lda #CONS_SUN_REFLECTION       ; (2)
+    sta COLUPF                     ; (3) @37
+    lda #CONS_BOAT_REFLECTION      ; (2)
+    sta COLUP0                     ; (3)
+    sta COLUP1                     ; (3) @45, boat starts at 48
+    inx                            ; (2)
+    cpx #CONS_BOAT_REFLECT_LINES   ; (2)
+    bne .kernal_title_boat_reflection ; (2/3)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Water rows 7 and 8, the players change back to sun edges
+    ldx #CONS_WATER_SWAP_ROW       ; (2)
+    sta WSYNC                      ; (3)
+    lda WaterColor,x               ; (4)
+    sta COLUBK                     ; (3) @7
+    lda #CONS_BOAT_REFLECT_CLEAR   ; (2)
+    sta GRP0                       ; (3)
+    sta GRP1                       ; (3) @15
+    lda #CONS_SUN_REFLECT_WIDE_PF2 ; (2)
+    sta PF2                        ; (3) @20
+    sta WSYNC                      ; (3)
+    lda #CONS_SUN_REFLECT_NUSIZ    ; (2)
+    sta NUSIZ0                     ; (3)
+    sta NUSIZ1                     ; (3)
+    lda #CONS_SUN_REFLECT_REFP     ; (2)
+    sta REFP1                      ; (3) @13
+    SLEEP CONS_SUN_POS_DELAY    ; (23) @36
+    sta RESP0                      ; (3) @39, back to the left edge of the sun
+    inx                            ; (2) X = row 8
+    sta WSYNC                      ; (3)
+    lda WaterColor,x               ; (4)
+    sta COLUBK                     ; (3) @7
+;;;;;;;;;;;;;;;;;;;;;;;
+; Water rows 9 to 23, the sun upside down, 15 rows
+; Each pass works out the next row while this one is on screen, then
+; a single WSYNC ends its 2nd line. It has to take 77 to 149 cycles.
+.kernal_title_water
+    inx                            ; (2)
+    txa                            ; (2)
+    clc                            ; (2)
+    adc RipplePhase                ; (3)
+    and #CONS_RIPPLE_SUN_MASK      ; (2)
+    tay                            ; (2) Y = where we are on the ripple
+    stx TempByte_a                 ; (3)
+    txa                            ; (2)
+    clc                            ; (2)
+    adc RippleRow,y                ; (4)
+    tax                            ; (2) X = row of the picture to mirror
+    lda SunCore,x                  ; (4)
+    sta NextRow_Core               ; (3)
+    lda SunColors,x                ; (4)
+    sec                            ; (2)
+    sbc #CONS_SUN_REFLECT_DIM      ; (2) a little darker than the sun
+    sta NextRow_Color              ; (3)
+    lda SunWidth,x                 ; (4)
+    sta TempByte_b                 ; (3)
+    clc                            ; (2)
+    adc RippleLeft,y               ; (4)
+    tax                            ; (2)
+    lda EdgePattern,x              ; (4)
+    sta NextRow_Left               ; (3)
+    lda TempByte_b                 ; (3)
+    clc                            ; (2)
+    adc RippleRight,y              ; (4)
+    tax                            ; (2)
+    lda EdgePattern,x              ; (4)
+    sta NextRow_Right              ; (3)
+    ldx TempByte_a                 ; (3)
+    sta WSYNC                      ; (3)
+    lda WaterColor,x               ; (4)
+    sta COLUBK                     ; (3) @7
+    lda NextRow_Color              ; (3)
+    sta COLUPF                     ; (3)
+    sta COLUP0                     ; (3)
+    sta COLUP1                     ; (3) @19
+    lda NextRow_Core               ; (3)
+    sta PF2                        ; (3) @25
+    lda NextRow_Left               ; (3)
+    sta GRP0                       ; (3) @31
+    lda NextRow_Right              ; (3)
+    sta GRP1                       ; (3) @37, sun starts at 41
+    cpx #CONS_SUN_REFLECT_LAST_ROW ; (2)
+    bne .kernal_title_water        ; (2/3)
+    sta WSYNC                      ; (3)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Water rows 24 to 27, open water, the players change to grass
+    inx                            ; (2)
+    sta WSYNC                      ; (3)
+    lda WaterColor,x               ; (4)
+    sta COLUBK                     ; (3) @7
+    lda #CONS_GRASS_SETUP          ; (2)
+    sta PF2                        ; (3)
+    sta GRP0                       ; (3)
+    sta GRP1                       ; (3)
+    sta NUSIZ0                     ; (3)
+    sta NUSIZ1                     ; (3)
+    sta REFP1                      ; (3)
+    sta COLUPF                     ; (3) beach is a black silhouette
+    sta COLUP0                     ; (3)
+    sta COLUP1                     ; (3)
+    sta CTRLPF                     ; (3) @39, playfield no longer mirrored
+    sta WSYNC                      ; (3)
+    SLEEP CONS_GRASS_LEFT_DELAY ; (26)
+    sta RESP0                      ; (3) @29, left grass
+    SLEEP CONS_GRASS_RIGHT_DELAY; (32)
+    sta RESP1                      ; (3) @64, right grass
+    inx                            ; (2)
+    sta WSYNC                      ; (3)
+    lda WaterColor,x               ; (4)
+    sta COLUBK                     ; (3) @7
+    sta WSYNC                      ; (3)
+    inx                            ; (2)
+    sta WSYNC                      ; (3)
+    lda WaterColor,x               ; (4)
+    sta COLUBK                     ; (3) @7
+    sta WSYNC                      ; (3)
+    inx                            ; (2)
+    sta WSYNC                      ; (3)
+    lda WaterColor,x               ; (4)
+    sta COLUBK                     ; (3) @7
+    sta WSYNC                      ; (3)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Beach, 26 lines, 2 for each pass
+    ldy #CONS_BEACH_FIRST_ROW      ; (2)
+    ldx #CONS_BEACH_TOP_LINE       ; (2)
+.kernal_title_beach
+    sta WSYNC                      ; (3)
+    lda WaterColor,y               ; (4)
+    sta COLUBK                     ; (3) @7
+    BEACH_PLAYFIELD         ; (49) @56
+    lda Grass_Right,x              ; (4)
+    sta GRP1                       ; (3) @63, shows on the next line
+    dex                            ; (2)
+    sta WSYNC                      ; (3)
+    nop                            ; (2)
+    nop                            ; (2)
+    lda TempByte_a                 ; (3) only here to use 3 cycles
+    BEACH_PLAYFIELD         ; (49) @56
+    lda Grass_Right,x              ; (4)
+    sta GRP1                       ; (3) @63
+    iny                            ; (2)
+    dex                            ; (2)
+    bpl .kernal_title_beach        ; (2/3)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Caption, CONS_SOLID_BEACH lines. First the title. Both players are drawn twice, side by side, so
+; they make a 32 pixel strip: player 0, 1, 0, 1
+    sta WSYNC                      ; (3)
+    lda #CONS_CAPTION_BG           ; (2)
+    sta COLUBK                     ; (3) @5
+    sta GRP0                       ; (3)
+    sta GRP1                       ; (3) @11
+    lda #CONS_TITLE_NUSIZ          ; (2)
+    sta NUSIZ0                     ; (3) two copies, 16 pixels apart
+    sta NUSIZ1                     ; (3) @19
+    lda #CONS_TITLE_HMP1           ; (2)
+    sta HMP1                       ; (3) @24, 1 pixel left
+    SLEEP CONS_TITLE_POS_DELAY  ; (34) @58
+    sta RESP0                      ; (3) @61
+    sta RESP1                      ; (3) @64, 9 pixels right of player 0
+    sta WSYNC                      ; (3)
+    sta HMOVE                      ; (3) now 8 pixels, its black notch is hidden on black
+    lda #CONS_LABEL_COLOR          ; (2)
+    sta COLUP0                     ; (3)
+    sta COLUP1                     ; (3)
+    BLANK_LINES CONS_TITLE_EXTRA_LINES         ; the 2 lines above are used up
+    ldx #CONS_TITLE_TOP_LINE       ; (2)
+    sta WSYNC                      ; (3)
+    SLEEP CONS_TITLE_ENTRY_DELAY; (3) stands in for the bpl on the 1st line
+; The 2nd copies need new graphics right after the 1st copies are
+; drawn, so @67 and @70 can't move. The bpl uses cycles 0 to 3.
+.kernal_title_caption
+    lda Caption_0,x                ; (4)
+    sta GRP0                       ; (3) @10
+    lda Caption_1,x                ; (4)
+    sta GRP1                       ; (3) @17
+    ldy Caption_3,x                ; (4)
+    lda Caption_2,x                ; (4) @25
+    dex                            ; (2) sets the flags for the bpl below
+    SLEEP CONS_TITLE_COPY_DELAY ; (37) @64
+    sta GRP0                       ; (3) @67
+    sty GRP1                       ; (3) @70
+    sta WSYNC                      ; (3) @73
+    bpl .kernal_title_caption      ; (2/3)
+; Then the prompt. Three copies of each player make a 48 pixel strip
+; ending level with the title. This is the 1st of at least 3 blank lines.
+    lda #CONS_TITLE_CLEAR          ; (2)
+    sta GRP0                       ; (3)
+    sta GRP1                       ; (3)
+    sta GRP0                       ; (3) @13, clears what the delay below would show
+    lda #CONS_PROMPT_NUSIZ         ; (2)
+    sta NUSIZ0                     ; (3) three copies, 16 pixels apart
+    sta NUSIZ1                     ; (3) @21
+    sta VDELP0                     ; (3) bit 0 on, new graphics wait for a write
+    sta VDELP1                     ; (3) @27, to the other player
+    lda #CONS_PROMPT_HMP0          ; (2)
+    sta HMP0                       ; (3) @32, 1 pixel left
+    lda #CONS_PROMPT_HMP1          ; (2)
+    sta HMP1                       ; (3) @37, 2 pixels left
+    SLEEP CONS_PROMPT_POS_DELAY ; (15) @52
+    sta RESP0                      ; (3) @55
+    sta RESP1                      ; (3) @58
+    sta WSYNC                      ; (3)
+    sta HMOVE                      ; (3) now 8 pixels apart
+    BLANK_LINES CONS_PROMPT_EXTRA_LINES
+    sta WSYNC                      ; (3)
+PromptRow SET CONS_PROMPT_TOP_ROW   ; from the top line down to 0
+    REPEAT CONS_PROMPT_LINES
+    PROMPT_LINE PromptRow
+PromptRow SET PromptRow-CONS_PROMPT_ROW_STEP
+    REPEND
+    sta WSYNC                      ; (3) blank lines down to the bottom
+    lda #CONS_PROMPT_CLEAR         ; (2)
+    sta GRP0                       ; (3)
+    sta GRP1                       ; (3)
+    sta GRP0                       ; (3)
+    sta VDELP0                     ; (3)
+    sta VDELP1                     ; (3)
+    BLANK_LINES CONS_BOTTOM_LINES
+;;;;;;;;;;;;;;;;;;;;;;;
+; Overscan
+    lda #CONS_VBLANK_ON            ; (2)
+    sta VBLANK                     ; (3)
+    TIMER_SETUP CONS_OFFSCREEN_LINES
+    lda #CONS_OVERSCAN_CLEAR       ; (2)
+    sta PF0                        ; (3)
+    sta PF1                        ; (3)
+    sta PF2                        ; (3)
+    sta GRP0                       ; (3)
+    sta GRP1                       ; (3)
+    inc FrameCount                 ; (5)
+    jsr kernal_title_move_ripples  ; (6)
+    jsr kernal_title_setup_boat_ripple ; (6)
+    TIMER_WAIT
+    jmp kernal_title               ; (3)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Subroutines
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Same routine as Zoop 2
+; A = X coordinate
+; X = player number (0 or 1)
+SetHorizPos
+    sta WSYNC                      ; (3) start a new line
+    sec                            ; (2)
+.SetHorizPos.1
+    sbc #CONS_HPOS_DIVISOR         ; (2)
+    bcs .SetHorizPos.1             ; (2/3) branch until negative
+    eor #CONS_HPOS_FINE_FLIP       ; (2) calculate fine offset
+    asl                            ; (2)
+    asl                            ; (2)
+    asl                            ; (2)
+    asl                            ; (2)
+    sta RESP0,x                    ; (4) fix coarse position
+    sta HMP0,x                     ; (4) set fine offset
+    sta WSYNC                      ; (3)
+    sta HMOVE                      ; (3)
+    SLEEP CONS_HPOS_DELAY       ; (24)
+    sta HMCLR                      ; (3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Advances both ripple phases when their timers run out
+kernal_title_move_ripples
+    dec RippleTimer                ; (5)
+    bne .kernal_title_move_ripples_shade ; (2/3)
+    lda #CONS_RIPPLE_SPEED         ; (2)
+    sta RippleTimer                ; (3)
+    dec RipplePhase                ; (5)
+.kernal_title_move_ripples_shade
+    dec ShadeTimer                 ; (5)
+    bne .kernal_title_move_ripples_done ; (2/3)
+    lda #CONS_SHADE_SPEED          ; (2)
+    sta ShadeTimer                 ; (3)
+    inc ShadePhase                 ; (5)
+.kernal_title_move_ripples_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Mirrors the sky colors into WaterColor, bent and darkened by the
+; ripples. Does odd rows on one frame and even rows on the next,
+; about 1400 cycles or 18 lines.
+kernal_title_setup_water_colors
+    lda FrameCount                 ; (3)
+    and #CONS_WATER_FRAME_MASK     ; (2)
+    tax                            ; (2)
+.kernal_title_setup_water_colors_row
+    txa                            ; (2)
+    clc                            ; (2)
+    adc ShadePhase                 ; (3)
+    and #CONS_RIPPLE_SHADE_MASK    ; (2)
+    tay                            ; (2)
+    lda RippleShade,y              ; (4)
+    sta TempByte_b                 ; (3) how much darker this row is
+    txa                            ; (2)
+    clc                            ; (2)
+    adc RipplePhase                ; (3)
+    and #CONS_RIPPLE_COLOR_MASK    ; (2)
+    tay                            ; (2)
+    txa                            ; (2)
+    clc                            ; (2)
+    adc RippleRow,y                ; (4)
+    tay                            ; (2) row of the sky to mirror
+    lda SkyColors,y                ; (4)
+    sec                            ; (2)
+    sbc TempByte_b                 ; (3)
+    sta WaterColor,x               ; (4)
+    inx                            ; (2)
+    inx                            ; (2)
+    cpx #CONS_WATER_COLOR_ROWS     ; (2)
+    bcc .kernal_title_setup_water_colors_row ; (2/3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Picks which copy of the boat (left, center, right) and how wide a
+; sun each line of the boat's reflection gets, about 700 cycles.
+kernal_title_setup_boat_ripple
+    ldx #CONS_BOAT_RIPPLE_LAST_LINE ; (2)
+.kernal_title_setup_boat_ripple_line
+    txa                            ; (2)
+    clc                            ; (2)
+    adc RipplePhase                ; (3)
+    and #CONS_RIPPLE_BOAT_MASK     ; (2)
+    tay                            ; (2)
+    txa                            ; (2)
+    clc                            ; (2)
+    adc RippleBoat,y               ; (4) 0, 16 or 32
+    sta BoatRipple_Idx,x           ; (4)
+    lda RippleCore,y               ; (4)
+    sta BoatRipple_Core,x          ; (4)
+    dex                            ; (2)
+    bpl .kernal_title_setup_boat_ripple_line ; (2/3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Data
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    include "./includes/shark/kernal_title_data.h"
+Data_End
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Epilogue
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    org CONS_VECTORS_START
+    .word Start    ; reset vector
+    .word Start    ; BRK vector
