@@ -45,15 +45,25 @@ NextRow_Color   .byte   ; next color behind the boat's reflection
 WaterColor      .DS CONS_WATER_COLOR_ROWS
 BoatRipple_Idx  .DS CONS_BOAT_RIPPLE_LINES   ; which boat line to mirror on each line
 BoatRipple_Core .DS CONS_BOAT_RIPPLE_LINES   ; sun width behind it
-; ---- kernal_explore
-    seg.u Variables_Explore
+; ---- kept, for all kernals in bank 1
+; The random number is first because it is made from the title's counters,
+; which are still in RAM at that moment.
+    seg.u Variables_Kept
     org CONS_RAM_START
+RandomLow       .byte
+RandomHigh      .byte
 PlayerX         .byte   ; 0-152, left edge, on the screen
 PlayerY         .byte   ; 0-77, top edge, 2 lines for each step
 PlayerDirection .byte   ; 0 up, 1 down, 2 left, 3 right, also picks the sprite
+Camera          .byte   ; 0-10, how far the view is panned, 2 blocks each
+ShellsTens      .byte   ; 0-9, the 2 digits next to SHELLS
+ShellsOnes      .byte   ; 0-9
+Variables_Kept_End
+; ---- kernal_explore
+    seg.u Variables_Explore
+    org Variables_Kept_End
 PlayerHeld      .byte   ; joystick directions held on the last frame
 PlayerTimer     .byte
-Camera          .byte   ; 0-10, how far the view is panned, 2 blocks each
 TryX            .byte   ; where the player wants to go
 TryY            .byte
 ChecksLeft      .byte
@@ -74,16 +84,20 @@ PulseSpeed      .byte   ; 0-5, row of the speed table. Set from the distance to 
 PulsePath       .byte   ; 0-59, how far across it is, 60 or more = done
 PulseFraction   .byte   ; 1/256 parts of PulsePath
 BeepTimer       .byte   ; frames of beep left
-RandomLow       .byte
-RandomHigh      .byte
 TargetX         .byte   ; pixels from the left of the map, 0-232
 TargetY         .byte   ; steps of 2 lines from the top, 255 = not picked yet
 TargetDistance  .byte   ; from the player, in pixels. 255 = that far or more
-ShellsTens      .byte   ; 0-9, the 2 digits next to SHELLS
-ShellsOnes      .byte   ; 0-9
 ShellsRow       .DS CONS_EXPLORE_LABEL_ROWS ; both digits, drawn from here
 WaterTimer      .byte   ; frames until the next band changes
 OceanColor      .DS CONS_MAP_ROWS ; color of the water behind each map row
+ExploreSeconds  .byte   ; until kernal_encounter, 0 = go there at the next move
+ExploreFrames   .byte   ; left of this second
+PlayerMoved     .byte   ; not 0 when the player or the view moved on this frame
+; ---- kernal_encounter
+    seg.u Variables_Encounter
+    org Variables_Kept_End
+EncounterSeconds .byte  ; until the game goes back to the map
+EncounterFrames .byte   ; left of this second
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Main loop
 ; (n) is the cycles a line takes, @n is the cycle it ends on
@@ -1013,24 +1027,40 @@ Map_Drawing_End
     sta GRP0                       ; (3)
     sta GRP1                       ; (3)
     sta ENABL                      ; (3)
+    lda #CONS_EXPLORE_NOT_MOVED    ; (2)
+    sta PlayerMoved                ; (3)
     jsr kernal_explore_read_joystick ; (6)
     jsr kernal_explore_pick_target ; (6)
     jsr kernal_explore_find_speed  ; (6)
+    jsr kernal_explore_count_down  ; (6)
     TIMER_WAIT
     lda SWCHB                      ; (4)
     and #CONS_EXPLORE_RESET_SWITCH ; (2) reads 0 when pressed
     beq .kernal_explore_quit       ; (2/3)
+; The encounter comes when the time is up, but only on a frame where the
+; player moves, and never in the critical range.
+    lda ExploreSeconds             ; (3)
+    bne .kernal_explore_stay       ; (2/3)
+    lda PlayerMoved                ; (3)
+    beq .kernal_explore_stay       ; (2/3)
+    lda PulseSpeed                 ; (3)
+    cmp #CONS_EXPLORE_CRITICAL_SPEED ; (2)
+    bcc .kernal_explore_leave      ; (2/3)
+.kernal_explore_stay
     jmp kernal_explore             ; (3)
+.kernal_explore_leave
+    jmp kernal_encounter_start     ; (3)
 .kernal_explore_quit
     jmp Bank_Game_Switch+CONS_SWITCH_TO_TITLE ; (3)
 ;;;;;;;;;;;;;;;;;;;;;;;
-; Sets everything up, on the first frame only. It is down here so that the
+; Sets everything up, during 1 black frame. It is down here so that the
 ; drawing above stays inside one page when this grows.
+; A new game starts here.
 kernal_explore_start
     lda #CONS_EXPLORE_VBLANK_ON    ; (2)
     sta VBLANK                     ; (3)
     VERTICAL_SYNC           ; 4 WSYNCs, 3 lines of VSYNC
-    TIMER_SETUP CONS_EXPLORE_PRESCREEN_LINES ; there is time to set up here
+    TIMER_SETUP CONS_EXPLORE_SET_UP_LINES
 ; The title's counters are still in RAM, and nobody presses the button on
 ; the same frame twice, so they make a good start for the random numbers.
     lda FrameCount                 ; (3)
@@ -1051,9 +1081,22 @@ kernal_explore_start
     sta PlayerDirection            ; (3)
     lda #CONS_EXPLORE_START_PAN    ; (2)
     sta Camera                     ; (3)
+    lda #CONS_EXPLORE_SHELLS_TENS  ; (2)
+    sta ShellsTens                 ; (3)
+    lda #CONS_EXPLORE_SHELLS_ONES  ; (2)
+    sta ShellsOnes                 ; (3)
+    jmp .kernal_explore_set_up     ; (3)
+; Coming back from another kernal starts here. The variables under "kept"
+; are not touched, the rest starts over and a new target is picked.
+kernal_explore_return
+    lda #CONS_EXPLORE_VBLANK_ON    ; (2)
+    sta VBLANK                     ; (3)
+    VERTICAL_SYNC           ; 4 WSYNCs, 3 lines of VSYNC
+    TIMER_SETUP CONS_EXPLORE_SET_UP_LINES
+.kernal_explore_set_up
     lda #CONS_EXPLORE_TIMER_READY  ; (2)
     sta PlayerTimer                ; (3)
-    lda #CONS_EXPLORE_CLEAR        ; (2) undo what the title left behind
+    lda #CONS_EXPLORE_CLEAR        ; (2) undo what the last kernal left behind
     sta PlayerHeld                 ; (3)
     sta CTRLPF                     ; (3) playfield not mirrored, ball 1 pixel wide
     sta REFP0                      ; (3)
@@ -1061,10 +1104,6 @@ kernal_explore_start
     sta BeepTimer                  ; (3)
     lda #CONS_EXPLORE_LABEL_COPIES ; (2)
     sta NUSIZ1                     ; (3)
-    lda #CONS_EXPLORE_SHELLS_TENS  ; (2)
-    sta ShellsTens                 ; (3)
-    lda #CONS_EXPLORE_SHELLS_ONES  ; (2)
-    sta ShellsOnes                 ; (3)
     lda #CONS_EXPLORE_PULSE_FIRST_SPEED ; (2)
     sta PulseSpeed                 ; (3)
     lda #CONS_EXPLORE_TARGET_NONE  ; (2)
@@ -1081,7 +1120,50 @@ kernal_explore_start
     jsr kernal_explore_color_band  ; (6)
     dey                            ; (2)
     bpl .kernal_explore_start_water ; (2/3)
-    jmp .kernal_explore_underscan  ; (3)
+    jsr kernal_explore_pick_wait   ; (6)
+    TIMER_WAIT
+    SKIP_SCANLINES CONS_EXPLORE_SET_UP_REST ; up to a full frame
+    jmp kernal_explore             ; (3)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; The next piece of gameplay. For now it is an empty screen that waits,
+; and then goes back to the map. The Game Reset switch goes to the title.
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+kernal_encounter_start
+    lda #CONS_ENCOUNTER_SOUND_OFF  ; (2) the map may have been beeping
+    sta AUDV0                      ; (3)
+    lda #CONS_ENCOUNTER_SECONDS    ; (2)
+    sta EncounterSeconds           ; (3)
+    lda #CONS_ENCOUNTER_SECOND     ; (2)
+    sta EncounterFrames            ; (3)
+kernal_encounter
+    lda #CONS_ENCOUNTER_VBLANK_ON  ; (2)
+    sta VBLANK                     ; (3)
+    VERTICAL_SYNC           ; 4 WSYNCs, 3 lines of VSYNC
+; Underscan
+    TIMER_SETUP CONS_ENCOUNTER_PRESCREEN_LINES
+    lda #CONS_ENCOUNTER_BG         ; (2)
+    sta COLUBK                     ; (3)
+    TIMER_WAIT
+    lda #CONS_ENCOUNTER_VBLANK_OFF ; (2)
+    sta VBLANK                     ; (3)
+; The screen
+    SKIP_SCANLINES CONS_ENCOUNTER_LINES
+; Overscan
+    lda #CONS_ENCOUNTER_VBLANK_ON  ; (2)
+    sta VBLANK                     ; (3)
+    TIMER_SETUP CONS_ENCOUNTER_OFFSCREEN_LINES
+    jsr kernal_encounter_count_down ; (6)
+    TIMER_WAIT
+    lda SWCHB                      ; (4)
+    and #CONS_ENCOUNTER_RESET_SWITCH ; (2) reads 0 when pressed
+    beq .kernal_encounter_quit     ; (2/3)
+    lda EncounterSeconds           ; (3)
+    beq .kernal_encounter_leave    ; (2/3)
+    jmp kernal_encounter           ; (3)
+.kernal_encounter_leave
+    jmp kernal_explore_return      ; (3)
+.kernal_encounter_quit
+    jmp Bank_Game_Switch+CONS_SWITCH_TO_TITLE ; (3)
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Subroutines, bank 1
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1324,6 +1406,8 @@ kernal_explore_move_player
     bne .kernal_explore_move_player_undo ; (2/3)
     lda #CONS_EXPLORE_PAN_SPEED    ; (2)
     sta PlayerTimer                ; (3) as long as walking 8 pixels takes
+    lda #CONS_EXPLORE_MOVED        ; (2)
+    sta PlayerMoved                ; (3)
     rts                            ; (6)
 .kernal_explore_move_player_undo
     ldx PlayerDirection            ; (3)
@@ -1351,6 +1435,8 @@ kernal_explore_move_player
     sta PlayerX                    ; (3)
     lda TryY                       ; (3)
     sta PlayerY                    ; (3)
+    lda #CONS_EXPLORE_MOVED        ; (2)
+    sta PlayerMoved                ; (3)
 .kernal_explore_move_player_done
     rts                            ; (6)
 ;;;;;;;;;;;;;;;;;;;;;;;
@@ -1506,6 +1592,59 @@ kernal_explore_color_band
     tax                            ; (2)
     lda WaterShade,x               ; (4)
     sta OceanColor,y               ; (5)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Picks how many seconds it takes until kernal_encounter: a random number
+; from CONS_EXPLORE_WAIT_MIN to CONS_EXPLORE_WAIT_MAX. It multiplies a random
+; byte by how many numbers there are in the range, and keeps the high byte,
+; so that they all come up about as often. About 400 cycles.
+kernal_explore_pick_wait
+    ldx #CONS_EXPLORE_RANDOM_TURNS ; (2)
+    jsr kernal_explore_shuffle     ; (6)
+    lda RandomLow                  ; (3)
+    sta TryX                       ; (3) free to use here
+    lda #CONS_EXPLORE_WAIT_NONE    ; (2)
+    ldx #CONS_EXPLORE_WAIT_BITS    ; (2)
+.kernal_explore_pick_wait_bit
+    lsr TryX                       ; (5)
+    bcc .kernal_explore_pick_wait_shift ; (2/3)
+    clc                            ; (2)
+    adc #CONS_EXPLORE_WAIT_CHOICES ; (2)
+.kernal_explore_pick_wait_shift
+    ror                            ; (2)
+    dex                            ; (2)
+    bne .kernal_explore_pick_wait_bit ; (2/3)
+    clc                            ; (2)
+    adc #CONS_EXPLORE_WAIT_MIN     ; (2)
+    sta ExploreSeconds             ; (3)
+    lda #CONS_EXPLORE_SECOND       ; (2)
+    sta ExploreFrames              ; (3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Counts down to kernal_encounter and stops at 0. The clock stands still
+; while the player is in the critical range of the target.
+kernal_explore_count_down
+    lda ExploreSeconds             ; (3)
+    beq .kernal_explore_count_down_done ; (2/3)
+    lda PulseSpeed                 ; (3)
+    cmp #CONS_EXPLORE_CRITICAL_SPEED ; (2)
+    bcs .kernal_explore_count_down_done ; (2/3)
+    dec ExploreFrames              ; (5)
+    bne .kernal_explore_count_down_done ; (2/3)
+    lda #CONS_EXPLORE_SECOND       ; (2)
+    sta ExploreFrames              ; (3)
+    dec ExploreSeconds             ; (5)
+.kernal_explore_count_down_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Counts down to going back to the map
+kernal_encounter_count_down
+    dec EncounterFrames            ; (5)
+    bne .kernal_encounter_count_down_done ; (2/3)
+    lda #CONS_ENCOUNTER_SECOND     ; (2)
+    sta EncounterFrames            ; (3)
+    dec EncounterSeconds           ; (5)
+.kernal_encounter_count_down_done
     rts                            ; (6)
 ;;;;;;;;;;;;;;;;;;;;;;;
 ; Works out how far the player is from the target, and which tracker
