@@ -589,20 +589,243 @@ CONS_EXPLORE_HPOS_FINE_FLIP EQU 7
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; ---- EDIT THESE
 CONS_ENCOUNTER_BG           EQU $9C  ; light blue
-CONS_ENCOUNTER_SECONDS      EQU 10   ; until the game goes back to the map, 1 to 255
+CONS_ENCOUNTER_FLOOR        EQU $22  ; brown. The floor is in kernal_encounter_map.h
+CONS_ENCOUNTER_SHARK        EQU $06  ; grey. The shark is in kernal_encounter_shark.h
+CONS_ENCOUNTER_SHELL        EQU $0E  ; white. The shell is in kernal_encounter_shell.h
+CONS_ENCOUNTER_DIVER        EQU $1C  ; yellow, and the shot too. The sprites are in kernal_encounter_diver.h
+CONS_ENCOUNTER_SECONDS      EQU 60   ; the time limit, then the game goes back to the map. 1 to 255
+CONS_DIVER_START_X          EQU 72   ; pixels, 1 to 144
+CONS_DIVER_START_Y          EQU 34   ; steps of 2 lines, 0 to 86. Not deeper than CONS_SHELL_LAND_Y allows
+CONS_DIVER_START_LOOK       EQU CONS_DIRECTION_RIGHT
+CONS_DIVER_SPEED            EQU 1    ; frames per step while the joystick is held, 1 to 255, higher is slower
+CONS_DIVER_KICK_FRAMES      EQU 8    ; frames for each of the 2 swimming pictures, 1 to 255, higher is calmer
+CONS_SHOT_SPEED             EQU 3    ; pixels per frame, 1 to 4
+CONS_SHOT_ROW               EQU 6    ; pair of rows of the diver sprite that shoots, 1 to 6, 0 is the top pair
+CONS_FLOOR_ROWS             EQU 9    ; rows in kernal_encounter_map.h, 4 lines each, 1 to 35
+; The sharks in the bands, when the time on the map ran out. The water above the floor holds as many as fit, 1 for each 16 lines
+CONS_SHARK_SPEED_FAST       EQU 1    ; frames for each block of 4 pixels, 1 to 255, higher is slower
+CONS_SHARK_SPEED_MEDIUM     EQU 2
+CONS_SHARK_SPEED_SLOW       EQU 3
+CONS_SHARK_WAIT_MIN         EQU 20   ; frames out of sight before the next dash, 1 to 128
+CONS_SHARK_WAIT_RANDOM      EQU 127  ; up to this many more, by chance. 0, 1, 3, 7, 15, 31, 63 or 127
+; The hunter, when it caught the player on the map. The same shark, 3 times as tall
+CONS_HUNT_SPEED             EQU 1    ; blocks of 4 pixels for each frame, 1 to 4, higher is faster. 1 is twice CONS_SHARK_SPEED_MEDIUM
+CONS_HUNT_WAIT_MIN          EQU CONS_SHARK_WAIT_MIN ; frames out of sight before the next dash, 1 to 128
+CONS_HUNT_WAIT_RANDOM       EQU 63   ; up to this many more, by chance. 0, 1, 3, 7, 15, 31, 63 or 127
+; The shell that a shark drops when it is shot
+CONS_SHELL_LAND_Y           EQU 5    ; lines between the shell and the bottom of the screen when it has landed, 1 to 149 in steps of 2.
+                                     ; The diver can swim down to there too
+CONS_SHELL_SPEED            EQU 2    ; frames for each 2 lines it sinks, 1 to 255, higher is slower
 ; ---- SCREEN
 CONS_ENCOUNTER_SECOND       EQU CONS_FRAMES_PER_SECOND
-CONS_ENCOUNTER_LINES        EQU CONS_ONSCREEN_LINES
+CONS_ENCOUNTER_STEP_LINES   EQU 2
+CONS_ENCOUNTER_STEPS        EQU CONS_ONSCREEN_LINES/CONS_ENCOUNTER_STEP_LINES
+CONS_ENCOUNTER_SET_UP_LINES EQU 200
+CONS_ENCOUNTER_SET_UP_REST  EQU CONS_PRESCREEN_LINES+CONS_ONSCREEN_LINES+CONS_OFFSCREEN_LINES-CONS_ENCOUNTER_SET_UP_LINES
+CONS_ENCOUNTER_CLEAR        EQU 0
+CONS_ENCOUNTER_VDELP_ON     EQU %00000001
+CONS_ENCOUNTER_FLIP         EQU %11111111
+CONS_ENCOUNTER_LINE_2_DELAY EQU 8    ; cycles, so both lines of a step write the floor at the same time
+CONS_ENCOUNTER_NUSIZ        EQU %00100101  ; one diver, twice as wide, and a shot 4 pixels wide
+CONS_ENCOUNTER_DIVER_SPRITE EQU 0    ; player 0
+CONS_ENCOUNTER_SHELL_SPRITE EQU 1    ; player 1
+CONS_ENCOUNTER_SHOT_SPRITE  EQU 2    ; missile 0
+CONS_ENCOUNTER_HPOS_DIVISOR EQU 15
+CONS_ENCOUNTER_HPOS_FINE_FLIP EQU 7
 CONS_ENCOUNTER_PRESCREEN_LINES EQU CONS_PRESCREEN_LINES
 CONS_ENCOUNTER_OFFSCREEN_LINES EQU CONS_OFFSCREEN_LINES
 CONS_ENCOUNTER_VBLANK_ON    EQU CONS_VBLANK_ON
 CONS_ENCOUNTER_VBLANK_OFF   EQU CONS_VBLANK_OFF
-CONS_ENCOUNTER_SOUND_OFF    EQU 0
 CONS_ENCOUNTER_RESET_SWITCH EQU %00000001  ; bit of SWCHB
 CONS_ENCOUNTER_SECONDS_LIMIT EQU 255
+CONS_ENCOUNTER_TIME_UP      EQU 0    ; seconds left
+CONS_ENCOUNTER_JOY_FLIP     EQU %11111111
+CONS_ENCOUNTER_JOY_ALL      EQU %11110000
+CONS_ENCOUNTER_FIRE_FRAMES  EQU CONS_EXPLORE_FIRE_FRAMES
+CONS_ENCOUNTER_FIRE_PRESSED EQU CONS_EXPLORE_FIRE_PRESSED
+; ---- THE BANDS OF SHARKS
+CONS_SHARK_WIDTH            EQU 10   ; blocks of 4 pixels
+CONS_SHARK_ROWS             EQU 7    ; 1 step each
+CONS_SHARK_FIRST_ROW        EQU 1    ; step 0 of a band is open water
+CONS_SHARK_BAND_STEPS       EQU CONS_SHARK_ROWS+CONS_SHARK_FIRST_ROW
+; ---- THE DIVER
+CONS_DIVER_WIDTH            EQU 16   ; 8 dots, 2 pixels each
+CONS_DIVER_LINES            EQU 14   ; rows in each sprite, 1 line each
+CONS_DIVER_ROWS             EQU CONS_DIVER_LINES/CONS_ENCOUNTER_STEP_LINES ; pairs of them, 1 step each
+CONS_DIVER_FRAMES           EQU 2    ; swimming pictures
+CONS_DIVER_OTHER_FRAME      EQU %00000001
+CONS_DIVER_HALVES           EQU 2    ; the lines of a sprite go in 2 tables, in turn
+CONS_DIVER_NOT_FLIPPED      EQU %00000000  ; for REFP0, the sprites look right
+CONS_DIVER_FLIPPED          EQU %00001000
+CONS_DIVER_SHIFT            EQU 1
+CONS_DIVER_HIDE             EQU %00000000
+CONS_DIVER_PAD              EQU CONS_ENCOUNTER_STEPS-CONS_DIVER_ROWS ; empty steps between the sprites
+CONS_DIVER_PAD_FIRST        EQU CONS_DIVER_PAD+CONS_SHARK_BAND_STEPS ; and at the top of each page of them
+CONS_DIVER_PAD_LAST         EQU CONS_PAGE_SIZE-CONS_DIVER_PAD_FIRST-CONS_DIVER_ROWS*CONS_DIVER_FRAMES-CONS_DIVER_PAD
+CONS_DIVER_LAST_DIRECTION   EQU CONS_DIRECTION_RIGHT
+CONS_DIVER_FIRST_LOOK       EQU CONS_DIRECTION_LEFT ; from here on they turn the diver
+CONS_DIVER_WIDTH_LIMIT      EQU CONS_SCREEN_WIDTH-CONS_DIVER_WIDTH+1
+CONS_DIVER_HEIGHT_LIMIT     EQU (CONS_ONSCREEN_LINES-CONS_SHELL_LAND_Y-CONS_DIVER_LINES)/CONS_ENCOUNTER_STEP_LINES+1 ; as deep as the shell
+CONS_DIVER_TIMER_READY      EQU 1    ; next press moves the diver at once
+CONS_DIVER_LAST_ROW         EQU CONS_DIVER_ROWS-1
+CONS_DIVER_SPEED_LIMIT      EQU 255
+; ---- THE SHOT
+CONS_SHOT_WIDTH             EQU 4
+CONS_SHOT_WIDTH_LIMIT       EQU CONS_SCREEN_WIDTH-CONS_SHOT_WIDTH+1
+CONS_SHOT_SHIFT             EQU 1
+CONS_SHOT_NONE              EQU 255
+CONS_SHOT_STEP_BELOW        EQU 1    ; from ShotAbove to the shot
+CONS_SHOT_PARKED            EQU 0    ; where it waits, out of sight
+CONS_SHOT_SHOW              EQU %00000010
+CONS_SHOT_HIDE              EQU %00000000
+CONS_SHOT_SPEED_LIMIT       EQU 4    ; so it can't jump over a block of a shark
+; ---- THE FLOOR
+CONS_FLOOR_ROW_STEPS        EQU 2
+CONS_FLOOR_ROWS_LIMIT       EQU 35   ; the hunter needs the room above
+CONS_FLOOR_STEPS            EQU CONS_FLOOR_ROWS*CONS_FLOOR_ROW_STEPS
+CONS_FLOOR_FIRST_STEP       EQU CONS_ENCOUNTER_STEPS-CONS_FLOOR_STEPS
+CONS_FLOOR_OPEN             EQU 0
+CONS_FLOOR_TABLES           EQU 6    ; PF0, PF1 and PF2 for the left half and for the right half
+CONS_SHARK_CHANGE_STEPS     EQU 1    ; open water between the last band and the floor, for the color
+CONS_SHARK_BANDS            EQU (CONS_FLOOR_FIRST_STEP-CONS_SHARK_CHANGE_STEPS)/CONS_SHARK_BAND_STEPS
+CONS_FLOOR_TABLE_STEPS      EQU CONS_ENCOUNTER_STEPS-CONS_SHARK_BAND_STEPS*(CONS_SHARK_BANDS-1) ; they begin at the last band
+CONS_FLOOR_TABLE_OPEN       EQU CONS_FLOOR_TABLE_STEPS-CONS_FLOOR_STEPS
+CONS_FLOOR_TABLES_PER_PAGE  EQU CONS_PAGE_SIZE/CONS_FLOOR_TABLE_STEPS
+CONS_FLOOR_TABLE_0          EQU CONS_PAGE_SIZE*(0/CONS_FLOOR_TABLES_PER_PAGE)+CONS_FLOOR_TABLE_STEPS*(0%CONS_FLOOR_TABLES_PER_PAGE) ; where each table begins
+CONS_FLOOR_TABLE_1          EQU CONS_PAGE_SIZE*(1/CONS_FLOOR_TABLES_PER_PAGE)+CONS_FLOOR_TABLE_STEPS*(1%CONS_FLOOR_TABLES_PER_PAGE)
+CONS_FLOOR_TABLE_2          EQU CONS_PAGE_SIZE*(2/CONS_FLOOR_TABLES_PER_PAGE)+CONS_FLOOR_TABLE_STEPS*(2%CONS_FLOOR_TABLES_PER_PAGE)
+CONS_FLOOR_TABLE_3          EQU CONS_PAGE_SIZE*(3/CONS_FLOOR_TABLES_PER_PAGE)+CONS_FLOOR_TABLE_STEPS*(3%CONS_FLOOR_TABLES_PER_PAGE)
+CONS_FLOOR_TABLE_4          EQU CONS_PAGE_SIZE*(4/CONS_FLOOR_TABLES_PER_PAGE)+CONS_FLOOR_TABLE_STEPS*(4%CONS_FLOOR_TABLES_PER_PAGE)
+CONS_FLOOR_TABLE_5          EQU CONS_PAGE_SIZE*(5/CONS_FLOOR_TABLES_PER_PAGE)+CONS_FLOOR_TABLE_STEPS*(5%CONS_FLOOR_TABLES_PER_PAGE)
+CONS_FLOOR_GROUP            EQU 10   ; blocks in each group of a FLOOR_ROW
+CONS_FLOOR_GROUP_VALUES     EQU 1024
+CONS_FLOOR_GROUP_SHIFT      EQU 12
+CONS_FLOOR_PF0_SHIFT        EQU 6
+CONS_FLOOR_ALL              EQU %11111111
+CONS_FLOOR_NO_BITS          EQU 0
+; ---- THE SHELL
+CONS_SHELL_WIDTH            EQU 8
+CONS_SHELL_ROWS             EQU 6    ; 1 step each
+CONS_SHELL_NUSIZ            EQU %00000000  ; one shell, normal width
+CONS_SHELL_WIDTH_LIMIT      EQU CONS_SCREEN_WIDTH-CONS_SHELL_WIDTH+1
+CONS_SHELL_AWAY             EQU CONS_ENCOUNTER_STEPS
+CONS_SHELL_RISE             EQU 2    ; steps from the top of the shell to ShotAbove
+CONS_SHELL_HIDE             EQU %00000000
+CONS_SHELL_SHOW_LINE        EQU 1    ; it shows from the 2nd line of a step on
+CONS_SHELL_LAND_STEP        EQU (CONS_ONSCREEN_LINES-CONS_SHELL_SHOW_LINE-CONS_SHELL_LAND_Y)/CONS_ENCOUNTER_STEP_LINES-CONS_SHELL_ROWS
+CONS_SHELL_PAD_BEFORE       EQU CONS_ENCOUNTER_STEPS+CONS_SHARK_BAND_STEPS ; empty steps around the sprite
+CONS_SHELL_PAD_AFTER        EQU CONS_ENCOUNTER_STEPS-CONS_SHELL_ROWS+1
+CONS_SHELL_FIRST_DIGIT      EQU 0    ; for SHELLS on the map
+CONS_SHELL_LAST_DIGIT       EQU 9
+CONS_SHELL_SPEED_LIMIT      EQU 255
+CONS_SHELL_LAND_LIMIT       EQU 149
+; ---- THE SHARKS
+CONS_SHARK_HIDE             EQU %00000000
+CONS_SHARK_POINTERS         EQU 6
+CONS_SHARK_SPEEDS           EQU 3
+; Places: how many blocks a shark is into its way across, counted from the left.
+; 0 and 50 are out of sight. A shark that swims to the left has CONS_SHARK_LEFT_END more.
+CONS_SHARK_BLOCKS           EQU 40   ; across the screen
+CONS_SHARK_RIGHT_START      EQU 0
+CONS_SHARK_RIGHT_END        EQU CONS_SHARK_RIGHT_START+CONS_SHARK_BLOCKS+CONS_SHARK_WIDTH
+CONS_SHARK_LEFT_END         EQU 54   ; far enough that the 2 parts of SharkLow don't mix
+CONS_SHARK_LEFT_START       EQU CONS_SHARK_LEFT_END+CONS_SHARK_BLOCKS+CONS_SHARK_WIDTH
+; Where the 6 pieces of the playfield look in SharkLow. 32 minus the first block of each
+CONS_SHARK_COLUMN_0         EQU 36   ; PF0 shows only its last 4 blocks, so it begins at -4
+CONS_SHARK_COLUMN_1         EQU 28
+CONS_SHARK_COLUMN_2         EQU 20
+CONS_SHARK_COLUMN_3         EQU 16
+CONS_SHARK_COLUMN_4         EQU 8
+CONS_SHARK_COLUMN_5         EQU 0
+CONS_SHARK_SLICES           EQU CONS_SHARK_WIDTH+7 ; ways a byte of the playfield can show a part of the shark
+CONS_SHARK_LOW_BEFORE       EQU 33   ; empty entries in SharkLow before the slices
+CONS_SHARK_LOW_BETWEEN      EQU CONS_SHARK_LEFT_END-CONS_SHARK_SLICES
+CONS_SHARK_LOW_AFTER        EQU 37
+CONS_SHARK_SLICE_SHIFT      EQU 7
+CONS_SHARK_BYTE             EQU %11111111
+CONS_SHARK_RANDOM_TURNS     EQU 1    ; for each shark that needs a random number
+CONS_SHARK_RANDOM_FRAME     EQU 6    ; and on every frame
+CONS_SHARK_RANDOM_TAPS      EQU CONS_EXPLORE_RANDOM_TAPS
+CONS_SHARK_SPEED_LIMIT      EQU 255
+CONS_SHARK_WAIT_LIMIT       EQU 128
+; ---- THE HUNTER
+CONS_ENCOUNTER_BANDS        EQU 0    ; the 2 kinds of encounter, bit 7 is the difference
+CONS_ENCOUNTER_HUNTED       EQU 255
+CONS_HUNT_ROW_STEPS         EQU 3    ; steps for each row of the shark
+CONS_HUNT_ROWS_STEPS        EQU CONS_SHARK_ROWS*CONS_HUNT_ROW_STEPS
+CONS_HUNT_ROW_BYTES         EQU CONS_SHARK_ROWS*CONS_SHARK_POINTERS
+CONS_HUNT_SKIP_STEPS        EQU CONS_SHARK_BAND_STEPS*(CONS_SHARK_BANDS-1) ; the floor counts from the last band
+CONS_HUNT_LAST_STEP         EQU CONS_SHARK_BAND_STEPS*CONS_SHARK_BANDS-1 ; above the floor
+CONS_HUNT_TOP_FIRST         EQU 1    ; there is open water above it, and below
+CONS_HUNT_TOPS              EQU CONS_HUNT_LAST_STEP-CONS_HUNT_ROWS_STEPS-CONS_HUNT_TOP_FIRST ; heights it can swim at
+CONS_HUNT_TOP_RANDOM        EQU %00111111
+CONS_HUNT_LINE_2_DELAY      EQU 5    ; cycles, so the 2nd line writes the right half late enough
+CONS_HUNT_RANDOM_TURNS      EQU 6
+CONS_HUNT_SPEED_LIMIT       EQU 4
+CONS_HUNT_WAIT_LIMIT        EQU 128
 ; ---- RANGE CHECKS, no code
+    if CONS_SHARK_SPEED_FAST < 1 || CONS_SHARK_SPEED_FAST > CONS_SHARK_SPEED_LIMIT || CONS_SHARK_SPEED_MEDIUM < 1 || CONS_SHARK_SPEED_MEDIUM > CONS_SHARK_SPEED_LIMIT || CONS_SHARK_SPEED_SLOW < 1 || CONS_SHARK_SPEED_SLOW > CONS_SHARK_SPEED_LIMIT
+        echo "SHARK ERROR: CONS_SHARK_SPEED_FAST, _MEDIUM and _SLOW must be 1 to 255"
+        err
+    endif
+    if CONS_SHARK_WAIT_MIN < 1 || CONS_SHARK_WAIT_MIN > CONS_SHARK_WAIT_LIMIT
+        echo "SHARK ERROR: CONS_SHARK_WAIT_MIN must be 1 to 128"
+        err
+    endif
+    if CONS_SHARK_WAIT_RANDOM < 0 || CONS_SHARK_WAIT_RANDOM >= CONS_SHARK_WAIT_LIMIT || (CONS_SHARK_WAIT_RANDOM & (CONS_SHARK_WAIT_RANDOM+1)) != 0
+        echo "SHARK ERROR: CONS_SHARK_WAIT_RANDOM must be 0, 1, 3, 7, 15, 31, 63 or 127"
+        err
+    endif
+    if CONS_SHELL_LAND_Y < 1 || CONS_SHELL_LAND_Y > CONS_SHELL_LAND_LIMIT
+        echo "SHARK ERROR: CONS_SHELL_LAND_Y must be 1 to 149"
+        err
+    endif
+    if CONS_SHELL_SPEED < 1 || CONS_SHELL_SPEED > CONS_SHELL_SPEED_LIMIT
+        echo "SHARK ERROR: CONS_SHELL_SPEED must be 1 to 255"
+        err
+    endif
     if CONS_ENCOUNTER_SECONDS < 1 || CONS_ENCOUNTER_SECONDS > CONS_ENCOUNTER_SECONDS_LIMIT
         echo "SHARK ERROR: CONS_ENCOUNTER_SECONDS must be 1 to 255"
+        err
+    endif
+    if CONS_DIVER_START_X < 1 || CONS_DIVER_START_X >= CONS_DIVER_WIDTH_LIMIT || CONS_DIVER_START_Y >= CONS_DIVER_HEIGHT_LIMIT
+        echo "SHARK ERROR: CONS_DIVER_START_X must be 1 to 144, and with this CONS_SHELL_LAND_Y CONS_DIVER_START_Y must be 0 to", [CONS_DIVER_HEIGHT_LIMIT-1]d
+        err
+    endif
+    if CONS_DIVER_START_LOOK != CONS_DIRECTION_LEFT && CONS_DIVER_START_LOOK != CONS_DIRECTION_RIGHT
+        echo "SHARK ERROR: CONS_DIVER_START_LOOK must be CONS_DIRECTION_LEFT or CONS_DIRECTION_RIGHT"
+        err
+    endif
+    if CONS_DIVER_SPEED < 1 || CONS_DIVER_SPEED > CONS_DIVER_SPEED_LIMIT
+        echo "SHARK ERROR: CONS_DIVER_SPEED must be 1 to 255"
+        err
+    endif
+    if CONS_DIVER_KICK_FRAMES < 1 || CONS_DIVER_KICK_FRAMES > CONS_DIVER_SPEED_LIMIT
+        echo "SHARK ERROR: CONS_DIVER_KICK_FRAMES must be 1 to 255"
+        err
+    endif
+    if CONS_SHOT_SPEED < 1 || CONS_SHOT_SPEED > CONS_SHOT_SPEED_LIMIT
+        echo "SHARK ERROR: CONS_SHOT_SPEED must be 1 to 4"
+        err
+    endif
+    if CONS_SHOT_ROW < 1 || CONS_SHOT_ROW > CONS_DIVER_LAST_ROW
+        echo "SHARK ERROR: CONS_SHOT_ROW must be 1 to 6"
+        err
+    endif
+    if CONS_HUNT_SPEED < 1 || CONS_HUNT_SPEED > CONS_HUNT_SPEED_LIMIT
+        echo "SHARK ERROR: CONS_HUNT_SPEED must be 1 to 4"
+        err
+    endif
+    if CONS_HUNT_WAIT_MIN < 1 || CONS_HUNT_WAIT_MIN > CONS_HUNT_WAIT_LIMIT
+        echo "SHARK ERROR: CONS_HUNT_WAIT_MIN must be 1 to 128"
+        err
+    endif
+    if CONS_HUNT_WAIT_RANDOM < 0 || CONS_HUNT_WAIT_RANDOM >= CONS_HUNT_WAIT_LIMIT || (CONS_HUNT_WAIT_RANDOM & (CONS_HUNT_WAIT_RANDOM+1)) != 0
+        echo "SHARK ERROR: CONS_HUNT_WAIT_RANDOM must be 0, 1, 3, 7, 15, 31, 63 or 127"
+        err
+    endif
+    if CONS_FLOOR_ROWS < 1 || CONS_FLOOR_ROWS > CONS_FLOOR_ROWS_LIMIT
+        echo "SHARK ERROR: CONS_FLOOR_ROWS must be 1 to 35"
         err
     endif
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

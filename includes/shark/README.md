@@ -10,7 +10,7 @@ The kernals share the same RAM and only one runs at a time, so each one can use 
 |---|---|---|
 | `kernal_title` | 0 | `kernal_title_data.h` |
 | `kernal_explore` | 1 | `kernal_explore_data.h` (sprites and tables), `kernal_explore_map.h` (the map) |
-| `kernal_encounter` | 2 | none yet |
+| `kernal_encounter` | 2 | `kernal_encounter_diver.h` (the diver), `kernal_encounter_shark.h` (the shark), `kernal_encounter_shell.h` (the shell), `kernal_encounter_data.h` (tables), `kernal_encounter_map.h` (the sea floor) |
 | `kernal_announce` | 3 | `kernal_announce_data.h` (words, colors, letters), `kernal_announce_pictures.h` (the pictures) |
 
 ## kernal_title
@@ -132,16 +132,48 @@ Uses 100 bytes for variables, 10 of them the kept ones above, and 6 for the stac
 
 ## kernal_encounter
 
-The next piece of gameplay. For now it is a light blue screen that waits 10 seconds and goes back to the map. The color and time are under `kernal_encounter` in `shark_constants.h`.
+A pool of water seen from the side, 192 lines. The sea floor and the sharks are drawn with the playfield, 1 shark in each band of 16 lines, 9 bands. The diver is drawn with player 0 at double width, the shot with missile 0 and the shell with player 1. Missile 1 and the ball are free. Touching the shell adds 1 to SHELLS. There are 2 kinds: when the time on the map ran out it has the bands of sharks, and when the hunter caught the player it has only 1 shark, 3 times as tall and at any height. The kind comes from `HunterSeconds` of the map. Touching a shark sets SHELLS to 00 and ends the encounter. It goes back to the map after `CONS_ENCOUNTER_SECONDS`, 60 now. The colors, speeds and time are under `kernal_encounter` in `shark_constants.h`.
 
-Uses 12 bytes for variables, 10 of them the kept ones above, and 2 for the stack, 114 are free.
+Uses 86 bytes for variables, 10 of them the kept ones above, and 6 for the stack, 36 are free.
 
 | Address | Bytes | Variable | Use |
 |---|---|---|---|
 | $8A | 1 | `EncounterSeconds` | Seconds until the game goes back to the map |
 | $8B | 1 | `EncounterFrames` | Frames left of this second |
-| $8C-$FD | 114 | free | |
-| $FE-$FF | 2 | stack | One return address, for `kernal_encounter_count_down` |
+| $8C | 1 | `DiverX` | Left edge of the diver in pixels, 1-144 |
+| $8D | 1 | `DiverY` | Top edge in steps of 2 lines, 0-86 |
+| $8E | 1 | `DiverDirection` | 0 up, 1 down, 2 left, 3 right |
+| $8F | 1 | `DiverLook` | 2 left, 3 right, flips its sprite. Up and down leave it as it is |
+| $90 | 1 | `DiverHeld` | Joystick directions held on the last frame |
+| $91 | 1 | `DiverTimer` | Frames until the next step |
+| $92 | 1 | `DiverFire` | The fire button, bit 0 = now, bit 1 = the frame before, 0 = pressed |
+| $93 | 1 | `DiverFrame` | 0 or 1, which of the 2 swimming pictures |
+| $94 | 1 | `DiverKick` | Frames until the other picture |
+| $95-$96 | 2 | `DiverPointer` | Sprite, moved to the diver's height. Its 1st, 3rd, 5th line and so on |
+| $97-$98 | 2 | `DiverPointer2` | The lines between them |
+| $99 | 1 | `ShotX` | Left edge of the shot in pixels, 0-156 |
+| $9A | 1 | `ShotAbove` | The step above the shot, 255 = there is no shot |
+| $9B | 1 | `ShotLook` | 2 left, 3 right, the way it goes |
+| $9C | 1 | `ShotRow` | `ShotAbove`, counted from the band that is drawn |
+| $9D | 1 | `SharkBand` | The band that is drawn, 8 = the top one |
+| $9E-$9F | 2 | `ShellPointer` | Sprite, moved to the shell's height |
+| $A0 | 1 | `ShellX` | Left edge of the shell in pixels, 0-152 |
+| $A1 | 1 | `ShellY` | Top edge in steps of 2 lines, 96 = there is no shell |
+| $A2 | 1 | `ShellTimer` | Frames until it sinks 1 step |
+| $A3 | 1 | `SharkTouch` | bit 7 = a shark touched the diver on the last screen |
+| $A4 | 1 | `EncounterKind` | 0 = the bands of sharks, 255 = the hunter. The rows below depend on it |
+| $A5-$B0 | 12 | `SharkPointers` | Bands: The shark of the band in PF0, PF1 and PF2, left half and then right half |
+| $B1-$B9 | 9 | `SharkPlaces` | Bands: Where each shark is, 0-50 swimming right, 54-104 swimming left. A taller floor has fewer bands, so this and the next one get shorter |
+| $BA-$C2 | 9 | `SharkTimers` | Bands: Frames until each shark moves on |
+| $A5-$CE | 42 | `HuntRows` | Hunter: the shark in PF0, PF1 and PF2, left half and then right half, each from its last row up |
+| $CF | 1 | `HuntPlace` | Hunter: where it is, the same numbers as `SharkPlaces` |
+| $D0 | 1 | `HuntTimer` | Hunter: frames until it comes, 0 = it is swimming |
+| $D1 | 1 | `HuntTop` | Hunter: its top edge in steps of 2 lines, 1-49 |
+| $D2 | 1 | `HuntRow` | Hunter: the row that is drawn, the last one is 0 |
+| $D3 | 1 | `HuntLimit` | Hunter: the step where the shark begins |
+| $D4-$D5 | 2 | `HuntPointer` | Hunter: what goes to `HuntRows` |
+| $D6-$F9 | 36 | free | |
+| $FA-$FF | 6 | stack | Return addresses, such as for `kernal_encounter_move_sharks`, `kernal_encounter_wait_shark` and `kernal_encounter_turn_random` |
 
 ## kernal_announce
 

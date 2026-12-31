@@ -120,6 +120,41 @@ LineColor       .byte   ; of the red line, without the tracker it looks like the
     org Variables_Kept_End
 EncounterSeconds .byte  ; until the game goes back to the map
 EncounterFrames .byte   ; left of this second
+DiverX          .byte   ; 1-144, left edge
+DiverY          .byte   ; 0-86, top edge, 2 lines for each step
+DiverDirection  .byte   ; 0 up, 1 down, 2 left, 3 right
+DiverLook       .byte   ; 2 left, 3 right, flips the sprite. Up and down leave it as it is
+DiverHeld       .byte   ; joystick directions held on the last frame
+DiverTimer      .byte   ; frames until the next step
+DiverFire       .byte   ; the fire button, bit 0 = now, bit 1 = the frame before, 0 = pressed
+DiverFrame      .byte   ; 0 or 1, which of the 2 swimming pictures
+DiverKick       .byte   ; frames until the other picture
+DiverPointer    .DS CONS_POINTER_SIZE ; sprite, moved to the diver's height. Its 1st, 3rd, 5th line and so on
+DiverPointer2   .DS CONS_POINTER_SIZE ; and the lines between them
+ShotX           .byte   ; 0-156, left edge
+ShotAbove       .byte   ; the step above the shot, 255 = there is no shot
+ShotLook        .byte   ; 2 left, 3 right, the way it goes
+ShotRow         .byte   ; ShotAbove, counted from the band that is drawn
+SharkBand       .byte   ; the band that is drawn, the top one is the last one
+ShellPointer    .DS CONS_POINTER_SIZE ; sprite, moved to the shell's height
+ShellX          .byte   ; 0-152, left edge
+ShellY          .byte   ; top edge in steps of 2 lines, 96 = there is no shell
+ShellTimer      .byte   ; frames until it sinks 1 step
+SharkTouch      .byte   ; bit 7 = a shark touched the diver on the last screen
+EncounterKind   .byte   ; 0 = the bands of sharks, 255 = the hunter
+; The bands of sharks and the hunter share the rest
+SharkPointers   .DS CONS_SHARK_POINTERS*CONS_POINTER_SIZE ; the shark in PF0, PF1 and PF2, left half and then right half
+SharkPlaces     .DS CONS_SHARK_BANDS ; where each shark is, see kernal_encounter_data.h
+SharkTimers     .DS CONS_SHARK_BANDS ; frames until each shark moves on
+    seg.u Variables_Encounter_Hunt
+    org SharkPointers
+HuntRows        .DS CONS_HUNT_ROW_BYTES ; the shark in PF0, PF1 and PF2, left half and then right half, each from the last row up
+HuntPlace       .byte   ; where it is, the same numbers as SharkPlaces
+HuntTimer       .byte   ; frames until it comes, 0 = it is swimming
+HuntTop         .byte   ; its top edge in steps of 2 lines
+HuntRow         .byte   ; the row that is drawn, the last one is 0
+HuntLimit       .byte   ; the step where the shark begins
+HuntPointer     .DS CONS_POINTER_SIZE ; what goes to HuntRows
 ; ---- kernal_announce
     seg.u Variables_Announce
     org Variables_Kept_End
@@ -2059,33 +2094,441 @@ Bank_Explore_Switch
     org CONS_BANK_ENCOUNTER_ORG
     rorg CONS_BANK_ENCOUNTER_START
 ;;;;;;;;;;;;;;;;;;;;;;;
-; The next piece of gameplay. For now it is an empty screen that waits,
-; and then goes back to the map. The Game Reset switch goes to the title.
+; The start: 1 black frame to set everything up.
 kernal_encounter_start
+    ldx #CONS_ENCOUNTER_HUNTED     ; (2)
+    lda HunterSeconds              ; (3) still there from the map, 0 = the hunter was out
+    beq .kernal_encounter_start_kind ; (2/3)
+    ldx #CONS_ENCOUNTER_BANDS      ; (2)
+.kernal_encounter_start_kind
+    stx EncounterKind              ; (3)
+    lda #CONS_ENCOUNTER_VBLANK_ON  ; (2)
+    sta VBLANK                     ; (3)
+    VERTICAL_SYNC           ; 4 WSYNCs, 3 lines of VSYNC
+    TIMER_SETUP CONS_ENCOUNTER_SET_UP_LINES
+    lda #CONS_ENCOUNTER_CLEAR      ; (2) undo what the map left behind
+    sta AUDV0                      ; (3)
+    sta PF0                        ; (3)
+    sta PF1                        ; (3)
+    sta PF2                        ; (3)
+    sta ENABL                      ; (3)
+    sta ENAM0                      ; (3)
+    sta ENAM1                      ; (3)
+    sta VDELP0                     ; (3)
+    sta VDELP1                     ; (3)
+    sta GRP0                       ; (3)
+    sta GRP1                       ; (3)
+    sta REFP0                      ; (3)
+    sta REFP1                      ; (3)
+    sta ShellX                     ; (3)
+    sta CXCLR                      ; (3) forget what touched on the map
+    sta CTRLPF                     ; (3) the right half of the floor is not a mirror
+    sta DiverHeld                  ; (3)
+    sta DiverFire                  ; (3) pressed, so the player has to let go first
+    sta DiverFrame                 ; (3)
     lda #CONS_ENCOUNTER_SECONDS    ; (2)
     sta EncounterSeconds           ; (3)
     lda #CONS_ENCOUNTER_SECOND     ; (2)
     sta EncounterFrames            ; (3)
+    lda #CONS_DIVER_START_X        ; (2)
+    sta DiverX                     ; (3)
+    lda #CONS_DIVER_START_Y        ; (2)
+    sta DiverY                     ; (3)
+    lda #CONS_DIVER_START_LOOK     ; (2)
+    sta DiverDirection             ; (3)
+    sta DiverLook                  ; (3)
+    lda #CONS_DIVER_TIMER_READY    ; (2)
+    sta DiverTimer                 ; (3)
+    lda #CONS_DIVER_KICK_FRAMES    ; (2)
+    sta DiverKick                  ; (3)
+    lda #CONS_SHOT_NONE            ; (2)
+    sta ShotAbove                  ; (3)
+    lda #CONS_SHOT_PARKED          ; (2)
+    sta ShotX                      ; (3)
+    lda #CONS_SHELL_AWAY           ; (2)
+    sta ShellY                     ; (3)
+    jsr kernal_encounter_start_sharks ; (6)
+    TIMER_WAIT
+    SKIP_SCANLINES CONS_ENCOUNTER_SET_UP_REST ; up to a full frame
+    jmp kernal_encounter           ; (3)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Puts every shark out of sight, on a random side, with a random wait
+kernal_encounter_start_sharks
+    bit EncounterKind              ; (3)
+    bpl .kernal_encounter_start_sharks_bands ; (2/3)
+    jmp kernal_encounter_start_hunter ; (3)
+.kernal_encounter_start_sharks_bands
+    ldx #CONS_SHARK_BANDS-1        ; (2)
+.kernal_encounter_start_sharks_next
+    jsr kernal_encounter_wait_shark ; (6)
+    ldy #CONS_SHARK_RIGHT_START    ; (2)
+    lda RandomHigh                 ; (3)
+    lsr                            ; (2)
+    bcc .kernal_encounter_start_sharks_put ; (2/3)
+    ldy #CONS_SHARK_LEFT_START     ; (2)
+.kernal_encounter_start_sharks_put
+    sty SharkPlaces,x              ; (4)
+    dex                            ; (2)
+    bpl .kernal_encounter_start_sharks_next ; (2/3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Gives shark X a random wait. Keeps X.
+kernal_encounter_wait_shark
+    ldy #CONS_SHARK_RANDOM_TURNS   ; (2)
+    jsr kernal_encounter_turn_random ; (6)
+    lda RandomLow                  ; (3)
+    and #CONS_SHARK_WAIT_RANDOM    ; (2)
+    clc                            ; (2)
+    adc #CONS_SHARK_WAIT_MIN       ; (2)
+    sta SharkTimers,x              ; (4)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Makes the next random number, in RandomLow and RandomHigh. Y = turns.
+; Keeps X.
+kernal_encounter_turn_random
+    lsr RandomHigh                 ; (5)
+    ror RandomLow                  ; (5)
+    bcc .kernal_encounter_turn_random_no_taps ; (2/3)
+    lda RandomHigh                 ; (3)
+    eor #CONS_SHARK_RANDOM_TAPS    ; (2)
+    sta RandomHigh                 ; (3)
+.kernal_encounter_turn_random_no_taps
+    dey                            ; (2)
+    bne kernal_encounter_turn_random ; (2/3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Puts a sprite at an exact place. A = pixel, X = 0 for the diver, 1 for the
+; shell or 2 for the shot, which lands 1 pixel to the left.
+; Takes 2 lines, 3 near the right edge.
+kernal_encounter_place_sprite
+    sta WSYNC                      ; (3)
+    sta HMCLR                      ; (3) not before the WSYNC, the last HMOVE may still be busy
+    sec                            ; (2)
+.kernal_encounter_place_sprite_loop
+Encounter_Place_Loop
+    sbc #CONS_ENCOUNTER_HPOS_DIVISOR ; (2)
+    bcs .kernal_encounter_place_sprite_loop ; (2/3)
+    eor #CONS_ENCOUNTER_HPOS_FINE_FLIP ; (2)
+    asl                            ; (2)
+    asl                            ; (2)
+    asl                            ; (2)
+    asl                            ; (2)
+Encounter_Place_Loop_End
+    if >Encounter_Place_Loop != >Encounter_Place_Loop_End
+        echo "SHARK ERROR: the loop in kernal_encounter_place_sprite crosses a page, which puts sprites in the wrong place"
+        err
+    endif
+    sta RESP0,x                    ; (4) coarse position
+    sta HMP0,x                     ; (4) fine position
+    sta WSYNC                      ; (3)
+    sta HMOVE                      ; (3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Shows the 2 swimming pictures in turn while a direction is held
+kernal_encounter_kick_legs
+    lda DiverHeld                  ; (3)
+    bne .kernal_encounter_kick_legs_swim ; (2/3)
+    sta DiverFrame                 ; (3) floats
+    lda #CONS_DIVER_KICK_FRAMES    ; (2)
+    sta DiverKick                  ; (3)
+    rts                            ; (6)
+.kernal_encounter_kick_legs_swim
+    dec DiverKick                  ; (5)
+    bne .kernal_encounter_kick_legs_done ; (2/3)
+    lda #CONS_DIVER_KICK_FRAMES    ; (2)
+    sta DiverKick                  ; (3)
+    lda DiverFrame                 ; (3)
+    eor #CONS_DIVER_OTHER_FRAME    ; (2)
+    sta DiverFrame                 ; (3)
+.kernal_encounter_kick_legs_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Shoots when the fire button goes down, one shot at a time
+kernal_encounter_read_button
+    lda INPT4                      ; (3) bit 7 reads 0 when pressed
+    asl                            ; (2)
+    rol DiverFire                  ; (5)
+    lda DiverFire                  ; (3)
+    and #CONS_ENCOUNTER_FIRE_FRAMES ; (2)
+    cmp #CONS_ENCOUNTER_FIRE_PRESSED ; (2)
+    bne .kernal_encounter_read_button_done ; (2/3)
+    lda ShotAbove                  ; (3)
+    cmp #CONS_SHOT_NONE            ; (2)
+    bne .kernal_encounter_read_button_done ; (2/3)
+    ldx DiverLook                  ; (3)
+    stx ShotLook                   ; (3)
+    lda DiverY                     ; (3)
+    clc                            ; (2)
+    adc #CONS_SHOT_ROW-1           ; (2)
+    sta ShotAbove                  ; (3)
+    lda DiverX                     ; (3)
+    clc                            ; (2)
+    adc ShotStart-CONS_DIVER_FIRST_LOOK,x ; (4) right in front of the diver
+    jmp kernal_encounter_put_shot  ; (3)
+.kernal_encounter_read_button_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; A pool of water, seen from the side, with the sea floor at the bottom. The
+; diver swims in 4 directions and shoots left or right. Sharks dart from side
+; to side, 1 in each band of the water. A shark that is shot is gone for a
+; while and drops a shell, which the diver can pick up. Goes back to the map after a while. The Game Reset switch goes to the title.
 kernal_encounter
     lda #CONS_ENCOUNTER_VBLANK_ON  ; (2)
     sta VBLANK                     ; (3)
     VERTICAL_SYNC           ; 4 WSYNCs, 3 lines of VSYNC
 ; Underscan
     TIMER_SETUP CONS_ENCOUNTER_PRESCREEN_LINES
-    lda #CONS_ENCOUNTER_SOUND_OFF  ; (2) the map may have been beeping
-    sta AUDV0                      ; (3)
     lda #CONS_ENCOUNTER_BG         ; (2)
     sta COLUBK                     ; (3)
+    lda #CONS_ENCOUNTER_SHARK      ; (2)
+    sta COLUPF                     ; (3)
+    lda #CONS_ENCOUNTER_DIVER      ; (2)
+    sta COLUP0                     ; (3) the shot has the same color
+    lda #CONS_ENCOUNTER_SHELL      ; (2)
+    sta COLUP1                     ; (3)
+    lda #CONS_ENCOUNTER_NUSIZ      ; (2)
+    sta NUSIZ0                     ; (3)
+    lda #CONS_SHELL_NUSIZ          ; (2)
+    sta NUSIZ1                     ; (3)
+    lda ShellX                     ; (3)
+    ldx #CONS_ENCOUNTER_SHELL_SPRITE ; (2)
+    jsr kernal_encounter_place_sprite ; (6)
+    lda ShotX                      ; (3)
+    clc                            ; (2)
+    adc #CONS_SHOT_SHIFT           ; (2) a missile lands 1 pixel to the left
+    ldx #CONS_ENCOUNTER_SHOT_SPRITE ; (2)
+    jsr kernal_encounter_place_sprite ; (6)
+    lda DiverX                     ; (3)
+    sec                            ; (2)
+    sbc #CONS_DIVER_SHIFT          ; (2) a wide player lands 1 pixel to the right
+    ldx #CONS_ENCOUNTER_DIVER_SPRITE ; (2)
+    jsr kernal_encounter_place_sprite ; (6)
+    ldx DiverLook                  ; (3)
+    lda DiverFlip-CONS_DIVER_FIRST_LOOK,x ; (4)
+    sta REFP0                      ; (3)
+    ldx DiverFrame                 ; (3)
+    lda Diver_Low,x                ; (4) the first band adds CONS_SHARK_BAND_STEPS again
+    sec                            ; (2)
+    sbc DiverY                     ; (3)
+    sbc #CONS_SHARK_BAND_STEPS     ; (2)
+    sta DiverPointer               ; (3)
+    lda Diver_High,x               ; (4)
+    sta DiverPointer+CONS_POINTER_HIGH ; (3)
+    lda Diver_Low+CONS_DIVER_FRAMES,x ; (4)
+    sec                            ; (2)
+    sbc DiverY                     ; (3)
+    sbc #CONS_SHARK_BAND_STEPS     ; (2)
+    sta DiverPointer2              ; (3)
+    lda Diver_High+CONS_DIVER_FRAMES,x ; (4)
+    sta DiverPointer2+CONS_POINTER_HIGH ; (3)
+    lda #<(Shell_Sprite-CONS_SHARK_BAND_STEPS) ; (2)
+    sec                            ; (2)
+    sbc ShellY                     ; (3)
+    sta ShellPointer               ; (3)
+    lda #>Shell_Sprite             ; (2)
+    sta ShellPointer+CONS_POINTER_HIGH ; (3)
+    lda ShotAbove                  ; (3)
+    clc                            ; (2)
+    adc #CONS_SHARK_BAND_STEPS     ; (2)
+    sta ShotRow                    ; (3)
+    lda #CONS_ENCOUNTER_VDELP_ON   ; (2) the shell waits for the next write to GRP0, the diver
+    sta VDELP1                     ; (3)
+    bit EncounterKind              ; (3)
+    bpl .kernal_encounter_bands    ; (2/3)
+    jmp .kernal_encounter_hunt     ; (3)
+.kernal_encounter_bands
+    lda #>Shark_PF1                ; (2) PF1 shows its bits the other way around
+    sta SharkPointers+CONS_POINTER_SIZE*1+CONS_POINTER_HIGH ; (3)
+    sta SharkPointers+CONS_POINTER_SIZE*4+CONS_POINTER_HIGH ; (3)
+    lda #>Shark_PF2                ; (2)
+    sta SharkPointers+CONS_POINTER_SIZE*0+CONS_POINTER_HIGH ; (3)
+    sta SharkPointers+CONS_POINTER_SIZE*2+CONS_POINTER_HIGH ; (3)
+    sta SharkPointers+CONS_POINTER_SIZE*3+CONS_POINTER_HIGH ; (3)
+    sta SharkPointers+CONS_POINTER_SIZE*5+CONS_POINTER_HIGH ; (3)
+    lda #CONS_SHARK_BANDS-1        ; (2)
+    sta SharkBand                  ; (3)
+    ldy #CONS_SHARK_BAND_STEPS     ; (2)
+    lda (DiverPointer),y           ; (5) the 1st line, still in the dark
+    sta GRP0                       ; (3)
     TIMER_WAIT
+    sec                            ; (2) for the sbc, see below
     lda #CONS_ENCOUNTER_VBLANK_OFF ; (2)
     sta VBLANK                     ; (3)
-; The screen
-    SKIP_SCANLINES CONS_ENCOUNTER_LINES
+    beq .kernal_encounter_band_open ; (2/3) always
+; The screen, 2 lines for each step. A = the diver, X = the shot, Y = step,
+; counted from the top of a band. The shell is stored at the end of the 1st
+; line and shows from the start of the 2nd. Missile 1 is free.
+; The 1st step of a band is open water. It has just enough time to look up
+; the shark of the band.
+.kernal_encounter_band
+    sta GRP0                       ; (3) @13
+    stx ENAM0                      ; (3) @16
+.kernal_encounter_band_open
+    lda #CONS_SHARK_HIDE           ; (2)
+    sta PF0                        ; (3) @21, at most 22
+    sta PF1                        ; (3) @24
+    sta PF2                        ; (3) @27
+    ldx SharkBand                  ; (3)
+    lda SharkPlaces,x              ; (4)
+    tax                            ; (2)
+    lda SharkLow+CONS_SHARK_COLUMN_0,x ; (4) (4)
+    sta SharkPointers+CONS_POINTER_SIZE*0 ; (3) (3)
+    lda SharkLow+CONS_SHARK_COLUMN_1,x ; (4) (4)
+    sta SharkPointers+CONS_POINTER_SIZE*1 ; (3) (3)
+    lda SharkLow+CONS_SHARK_COLUMN_2,x ; (4) (4)
+    sta SharkPointers+CONS_POINTER_SIZE*2 ; (3) (3)
+    lda (ShellPointer),y           ; (5)
+    sta GRP1                       ; (3)
+    lda (DiverPointer2),y          ; (5)
+    sta WSYNC                      ; (3) @75
+    sta GRP0                       ; (3)
+    lda SharkLow+CONS_SHARK_COLUMN_3,x ; (4) (4)
+    sta SharkPointers+CONS_POINTER_SIZE*3 ; (3) (3)
+    lda SharkLow+CONS_SHARK_COLUMN_4,x ; (4) (4)
+    sta SharkPointers+CONS_POINTER_SIZE*4 ; (3) (3)
+    lda SharkLow+CONS_SHARK_COLUMN_5,x ; (4) (4)
+    sta SharkPointers+CONS_POINTER_SIZE*5 ; (3) (3)
+    dec SharkBand                  ; (5)
+    ldx #CONS_SHOT_HIDE            ; (2)
+    lda ShotRow                    ; (3)
+    sbc #CONS_SHARK_BAND_STEPS     ; (2) carry is still set, from the cpy at the end of the last band
+    sta ShotRow                    ; (3)
+    bne .kernal_encounter_band_no_shot ; (2/3)
+    ldx #CONS_SHOT_SHOW            ; (2)
+.kernal_encounter_band_no_shot
+    clc                            ; (2)
+    lda ShellPointer               ; (3) the tables are placed so that the high bytes can stay
+    adc #CONS_SHARK_BAND_STEPS     ; (2)
+    sta ShellPointer               ; (3)
+    lda DiverPointer               ; (3)
+    adc #CONS_SHARK_BAND_STEPS     ; (2)
+    sta DiverPointer               ; (3)
+    sta DiverPointer2              ; (3) the same place in the next page
+    ldy #CONS_SHARK_FIRST_ROW      ; (2)
+    lda (DiverPointer),y           ; (5)
+    sta WSYNC                      ; (3) @75
+; The shark, 1 row for each step
+.kernal_encounter_shark
+Encounter_Shark_Loop
+    sta GRP0                       ; (3) @6, 3 less in the 1st row
+    stx ENAM0                      ; (3) @9
+    lda (SharkPointers+CONS_POINTER_SIZE*0),y ; (5)
+    sta PF0                        ; (3) @17, at most 22
+    lda (SharkPointers+CONS_POINTER_SIZE*1),y ; (5)
+    sta PF1                        ; (3) @25, at most 28
+    lda (SharkPointers+CONS_POINTER_SIZE*2),y ; (5)
+    sta PF2                        ; (3) @33, at most 38
+    lda (SharkPointers+CONS_POINTER_SIZE*3),y ; (5)
+    sta PF0                        ; (3) @41, 28 to 49
+    lda (SharkPointers+CONS_POINTER_SIZE*4),y ; (5)
+    sta PF1                        ; (3) @49, 39 to 54
+    lda (SharkPointers+CONS_POINTER_SIZE*5),y ; (5)
+    sta PF2                        ; (3) @57, 50 to 64
+    lda (ShellPointer),y           ; (5)
+    sta GRP1                       ; (3)
+    lda (DiverPointer2),y          ; (5)
+    sta WSYNC                      ; (3) @75
+    sta GRP0                       ; (3) @3
+    lda (SharkPointers+CONS_POINTER_SIZE*0),y ; (5)
+    sta PF0                        ; (3) @11
+    lda (SharkPointers+CONS_POINTER_SIZE*1),y ; (5)
+    sta PF1                        ; (3) @19
+    lda (SharkPointers+CONS_POINTER_SIZE*2),y ; (5)
+    sta PF2                        ; (3) @27
+    lda (SharkPointers+CONS_POINTER_SIZE*3),y ; (5)
+    sta PF0                        ; (3) @35
+    lda (SharkPointers+CONS_POINTER_SIZE*4),y ; (5)
+    sta PF1                        ; (3) @43
+    lda (SharkPointers+CONS_POINTER_SIZE*5),y ; (5)
+    sta PF2                        ; (3) @51
+    ldx #CONS_SHOT_HIDE            ; (2)
+    cpy ShotRow                    ; (3)
+    bne .kernal_encounter_shark_no_shot ; (2/3)
+    ldx #CONS_SHOT_SHOW            ; (2)
+.kernal_encounter_shark_no_shot
+    iny                            ; (2)
+    lda (DiverPointer),y           ; (5)
+    cpy #CONS_SHARK_BAND_STEPS     ; (2)
+    sta WSYNC                      ; (3) @73
+    bne .kernal_encounter_shark    ; (2/3)
+Encounter_Shark_Loop_End
+    if >Encounter_Shark_Loop != >Encounter_Shark_Loop_End
+        echo "SHARK ERROR: the shark loop of kernal_encounter crosses a page, which may break its timing"
+        err
+    endif
+    bit SharkBand                  ; (3)
+    bmi .kernal_encounter_change   ; (2/3)
+    jmp .kernal_encounter_band     ; (3) @10
+.kernal_encounter_change
+; 1 step of open water to change to the color of the floor. It also looks
+; whether a shark touched the diver, before the floor can touch the diver too.
+    sta GRP0                       ; (3)
+    stx ENAM0                      ; (3)
+    lda #CONS_SHARK_HIDE           ; (2)
+    sta PF0                        ; (3) @20, at most 22
+    sta PF1                        ; (3)
+    sta PF2                        ; (3)
+    lda #CONS_ENCOUNTER_FLOOR      ; (2)
+    sta COLUPF                     ; (3)
+    lda (ShellPointer),y           ; (5)
+    sta GRP1                       ; (3)
+    lda (DiverPointer2),y          ; (5)
+    sta WSYNC                      ; (3)
+    sta GRP0                       ; (3)
+    lda CXP0FB                     ; (3) bit 7 = the diver touched the playfield
+    sta SharkTouch                 ; (3)
+    jmp .kernal_encounter_floor_shot ; (3)
+; The floor and the water right above it
+.kernal_encounter_floor
+Encounter_Floor_Loop
+    sta GRP0                       ; (3)
+    stx ENAM0                      ; (3)
+    FLOOR_LINE
+    lda (ShellPointer),y           ; (5)
+    sta GRP1                       ; (3)
+    lda (DiverPointer2),y          ; (5)
+    sta WSYNC                      ; (3) @71
+    sta GRP0                       ; (3)
+    SLEEP CONS_ENCOUNTER_LINE_2_DELAY
+    FLOOR_LINE
+.kernal_encounter_floor_shot
+    ldx #CONS_SHOT_HIDE            ; (2)
+    cpy ShotRow                    ; (3)
+    bne .kernal_encounter_floor_no_shot ; (2/3)
+    ldx #CONS_SHOT_SHOW            ; (2)
+.kernal_encounter_floor_no_shot
+    iny                            ; (2)
+    lda (DiverPointer),y           ; (5)
+    sta WSYNC                      ; (3) @73
+    cpy #CONS_FLOOR_TABLE_STEPS    ; (2)
+    bne .kernal_encounter_floor    ; (2/3)
+Encounter_Floor_Loop_End
+    if >Encounter_Floor_Loop != >Encounter_Floor_Loop_End
+        echo "SHARK ERROR: the floor loop of kernal_encounter crosses a page, which may break its timing"
+        err
+    endif
 ; Overscan
     lda #CONS_ENCOUNTER_VBLANK_ON  ; (2)
     sta VBLANK                     ; (3)
     TIMER_SETUP CONS_ENCOUNTER_OFFSCREEN_LINES
+    lda #CONS_ENCOUNTER_CLEAR      ; (2)
+    sta PF0                        ; (3)
+    sta PF1                        ; (3)
+    sta PF2                        ; (3)
+    sta GRP1                       ; (3)
+    sta GRP0                       ; (3) clears the shell that waits, too
+    sta ENAM0                      ; (3)
+    sta VDELP1                     ; (3) off, the other kernals expect that
+    jsr kernal_encounter_sink_shell ; (6)
+    jsr kernal_encounter_collect_shell ; (6)
+    jsr kernal_encounter_check_hit ; (6)
+    jsr kernal_encounter_read_joystick ; (6)
+    jsr kernal_encounter_kick_legs ; (6)
+    jsr kernal_encounter_move_shot ; (6)
+    jsr kernal_encounter_read_button ; (6)
     jsr kernal_encounter_count_down ; (6)
+    jsr kernal_encounter_check_bite ; (6) after the count down, it can end the time
+    jsr kernal_encounter_move_sharks ; (6)
     TIMER_WAIT
     lda SWCHB                      ; (4)
     and #CONS_ENCOUNTER_RESET_SWITCH ; (2) reads 0 when pressed
@@ -2097,9 +2540,215 @@ kernal_encounter
     jmp Bank_Encounter_Switch+CONS_SWITCH_TO_EXPLORE_RETURN ; (3)
 .kernal_encounter_quit
     jmp Bank_Encounter_Switch+CONS_SWITCH_TO_TITLE ; (3)
+;;;;;;;;;;;;;;;;;;;;;;;
+; The screen when the hunter caught the player. There are no bands, just open
+; water with 1 shark, 3 steps for each of its rows. Goes on with the floor in
+; the main loop. Y = step, counted from the top of the screen.
+.kernal_encounter_hunt
+    jsr kernal_encounter_build_hunter ; (6)
+    lda ShellPointer               ; (3) these were ready for the first band
+    clc                            ; (2)
+    adc #CONS_SHARK_BAND_STEPS     ; (2)
+    sta ShellPointer               ; (3)
+    lda DiverPointer               ; (3)
+    adc #CONS_SHARK_BAND_STEPS     ; (2)
+    sta DiverPointer               ; (3)
+    sta DiverPointer2              ; (3)
+    lda ShotAbove                  ; (3)
+    sta ShotRow                    ; (3)
+    lda HuntTop                    ; (3)
+    sta HuntLimit                  ; (3)
+    lda #CONS_SHARK_ROWS-1         ; (2)
+    sta HuntRow                    ; (3)
+    ldy #0                         ; (2)
+    ldx #CONS_SHOT_HIDE            ; (2)
+    lda (DiverPointer),y           ; (5) the 1st line, still in the dark
+    sta GRP0                       ; (3)
+    TIMER_WAIT
+    lda #CONS_ENCOUNTER_VBLANK_OFF ; (2)
+    sta VBLANK                     ; (3)
+    lda (DiverPointer),y           ; (5)
+    jmp .kernal_encounter_hunt_above ; (3)
+; The shark, 3 steps for each row. The 2nd and 3rd step come first here, so
+; that every way to the 1st one is short enough.
+.kernal_encounter_hunt_shark_2
+    HUNT_STEP
+    sta WSYNC                      ; (3)
+    HUNT_STEP
+    dec HuntRow                    ; (5)
+    sta WSYNC                      ; (3) @75
+    bpl .kernal_encounter_hunt_shark ; (2/3)
+    jmp .kernal_encounter_hunt_below ; (3)
+; The open water above the shark, 1 step
+.kernal_encounter_hunt_above
+    sta GRP0                       ; (3) @6
+    stx ENAM0                      ; (3)
+    lda (ShellPointer),y           ; (5)
+    sta GRP1                       ; (3)
+    lda (DiverPointer2),y          ; (5)
+    sta WSYNC                      ; (3)
+    sta GRP0                       ; (3)
+    ldx #CONS_SHOT_HIDE            ; (2)
+    cpy ShotRow                    ; (3)
+    bne .kernal_encounter_hunt_above_no_shot ; (2/3)
+    ldx #CONS_SHOT_SHOW            ; (2)
+.kernal_encounter_hunt_above_no_shot
+    iny                            ; (2)
+    lda (DiverPointer),y           ; (5)
+    cpy HuntLimit                  ; (3)
+    sta WSYNC                      ; (3)
+    bne .kernal_encounter_hunt_above ; (2/3)
+.kernal_encounter_hunt_shark
+    HUNT_STEP               ; begins at @2 or @3
+    sta WSYNC                      ; (3)
+    jmp .kernal_encounter_hunt_shark_2 ; (3) @3
+; The open water below the shark, 1 step
+.kernal_encounter_hunt_below
+    sta GRP0                       ; (3) @8, 2 less in the next steps
+    stx ENAM0                      ; (3) @11
+    lda #CONS_SHARK_HIDE           ; (2)
+    sta PF0                        ; (3) @16, at most 22
+    sta PF1                        ; (3)
+    sta PF2                        ; (3) @22
+    lda (ShellPointer),y           ; (5)
+    sta GRP1                       ; (3)
+    lda (DiverPointer2),y          ; (5)
+    sta WSYNC                      ; (3)
+    sta GRP0                       ; (3)
+    ldx #CONS_SHOT_HIDE            ; (2)
+    cpy ShotRow                    ; (3)
+    bne .kernal_encounter_hunt_below_no_shot ; (2/3)
+    ldx #CONS_SHOT_SHOW            ; (2)
+.kernal_encounter_hunt_below_no_shot
+    iny                            ; (2)
+    lda (DiverPointer),y           ; (5)
+    cpy #CONS_HUNT_LAST_STEP       ; (2)
+    sta WSYNC                      ; (3)
+    bne .kernal_encounter_hunt_below ; (2/3)
+; The last step above the floor counts on like the last band does
+    sta GRP0                       ; (3) @5
+    stx ENAM0                      ; (3)
+    lda (ShellPointer),y           ; (5)
+    sta GRP1                       ; (3)
+    lda (DiverPointer2),y          ; (5)
+    sta WSYNC                      ; (3)
+    sta GRP0                       ; (3)
+    ldx #CONS_SHOT_HIDE            ; (2)
+    cpy ShotRow                    ; (3)
+    bne .kernal_encounter_hunt_last_no_shot ; (2/3)
+    ldx #CONS_SHOT_SHOW            ; (2)
+.kernal_encounter_hunt_last_no_shot
+    lda ShotRow                    ; (3)
+    sec                            ; (2)
+    sbc #CONS_HUNT_SKIP_STEPS      ; (2)
+    sta ShotRow                    ; (3)
+    clc                            ; (2)
+    lda ShellPointer               ; (3)
+    adc #CONS_HUNT_SKIP_STEPS      ; (2)
+    sta ShellPointer               ; (3)
+    lda DiverPointer               ; (3)
+    adc #CONS_HUNT_SKIP_STEPS      ; (2)
+    sta DiverPointer               ; (3)
+    sta DiverPointer2              ; (3)
+    ldy #CONS_SHARK_BAND_STEPS     ; (2)
+    lda (DiverPointer),y           ; (5)
+    sta WSYNC                      ; (3) @57
+    jmp .kernal_encounter_change   ; (3)
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Subroutines, bank 2
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Moves the diver while a direction is held. The newest direction counts, so
+; there are no diagonals.
+kernal_encounter_read_joystick
+    lda SWCHA                      ; (4) a pressed direction reads 0
+    eor #CONS_ENCOUNTER_JOY_FLIP   ; (2)
+    and #CONS_ENCOUNTER_JOY_ALL    ; (2) A = directions held
+    bne .kernal_encounter_read_joystick_held ; (2/3)
+    sta DiverHeld                  ; (3)
+    lda #CONS_DIVER_TIMER_READY    ; (2)
+    sta DiverTimer                 ; (3)
+    rts                            ; (6)
+.kernal_encounter_read_joystick_held
+    tay                            ; (2) Y = directions held
+    eor DiverHeld                  ; (3)
+    sty DiverHeld                  ; (3)
+    and DiverHeld                  ; (3) A = directions pressed since the last frame
+    bne .kernal_encounter_read_joystick_pick ; (2/3)
+    ldx DiverDirection             ; (3)
+    lda SwimBit,x                  ; (4)
+    and DiverHeld                  ; (3)
+    bne .kernal_encounter_read_joystick_move ; (2/3) still going the same way
+    tya                            ; (2)
+.kernal_encounter_read_joystick_pick
+    ldx #CONS_DIVER_LAST_DIRECTION ; (2)
+.kernal_encounter_read_joystick_find
+    tay                            ; (2)
+    and SwimBit,x                  ; (4)
+    bne .kernal_encounter_read_joystick_turn ; (2/3)
+    tya                            ; (2)
+    dex                            ; (2)
+    bpl .kernal_encounter_read_joystick_find ; (2/3)
+.kernal_encounter_read_joystick_turn
+    stx DiverDirection             ; (3)
+    cpx #CONS_DIVER_FIRST_LOOK     ; (2)
+    bcc .kernal_encounter_read_joystick_turned ; (2/3) up or down
+    stx DiverLook                  ; (3)
+.kernal_encounter_read_joystick_turned
+    lda #CONS_DIVER_TIMER_READY    ; (2)
+    sta DiverTimer                 ; (3) turn at once
+.kernal_encounter_read_joystick_move
+    dec DiverTimer                 ; (5)
+    bne .kernal_encounter_read_joystick_done ; (2/3)
+    lda #CONS_DIVER_SPEED          ; (2)
+    sta DiverTimer                 ; (3)
+    jmp kernal_encounter_move_diver ; (3)
+.kernal_encounter_read_joystick_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Moves the diver one step in DiverDirection, unless an edge of the screen or
+; the depth where the shell lands is in the way. The sea floor is only
+; scenery, the diver swims in front of it. X = DiverDirection.
+kernal_encounter_move_diver
+    lda DiverY                     ; (3)
+    clc                            ; (2)
+    adc SwimStepY,x                ; (4)
+    cmp #CONS_DIVER_HEIGHT_LIMIT   ; (2) also catches one above 0
+    bcs .kernal_encounter_move_diver_done ; (2/3)
+    tay                            ; (2)
+    lda DiverX                     ; (3)
+    clc                            ; (2)
+    adc SwimStepX,x                ; (4)
+    beq .kernal_encounter_move_diver_done ; (2/3) the left edge
+    cmp #CONS_DIVER_WIDTH_LIMIT    ; (2)
+    bcs .kernal_encounter_move_diver_done ; (2/3)
+    sta DiverX                     ; (3)
+    sty DiverY                     ; (3)
+.kernal_encounter_move_diver_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Moves the shot
+kernal_encounter_move_shot
+    lda ShotAbove                  ; (3)
+    cmp #CONS_SHOT_NONE            ; (2)
+    beq .kernal_encounter_put_shot_done ; (2/3)
+    ldx ShotLook                   ; (3)
+    lda ShotX                      ; (3)
+    clc                            ; (2)
+    adc ShotStep-CONS_DIVER_FIRST_LOOK,x ; (4)
+; Puts the shot at pixel A, or ends it at the edge of the screen
+kernal_encounter_put_shot
+    cmp #CONS_SHOT_WIDTH_LIMIT     ; (2) also catches the left of 0
+    bcs .kernal_encounter_put_shot_end ; (2/3)
+    sta ShotX                      ; (3)
+    rts                            ; (6)
+.kernal_encounter_put_shot_end
+    lda #CONS_SHOT_NONE            ; (2)
+    sta ShotAbove                  ; (3)
+    lda #CONS_SHOT_PARKED          ; (2)
+    sta ShotX                      ; (3)
+.kernal_encounter_put_shot_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
 ; Counts down to going back to the map
 kernal_encounter_count_down
     dec EncounterFrames            ; (5)
@@ -2109,6 +2758,244 @@ kernal_encounter_count_down
     dec EncounterSeconds           ; (5)
 .kernal_encounter_count_down_done
     rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Moves every shark whose time has come by 1 block. At the other side it
+; turns around, out of sight, and waits a random time.
+kernal_encounter_move_sharks
+    bit EncounterKind              ; (3)
+    bmi kernal_encounter_move_hunter ; (2/3)
+    ldy #CONS_SHARK_RANDOM_FRAME   ; (2) here, because all sharks may turn around at once
+    jsr kernal_encounter_turn_random ; (6)
+    ldx #CONS_SHARK_BANDS-1        ; (2)
+.kernal_encounter_move_sharks_next
+    dec SharkTimers,x              ; (6)
+    bne .kernal_encounter_move_sharks_done ; (2/3)
+    lda Shark_Speeds,x             ; (4)
+    sta SharkTimers,x              ; (4)
+    lda SharkPlaces,x              ; (4)
+    cmp #CONS_SHARK_LEFT_END       ; (2)
+    bcs .kernal_encounter_move_sharks_left ; (2/3)
+    inc SharkPlaces,x              ; (6) swims to the right
+    cmp #CONS_SHARK_RIGHT_END-1    ; (2)
+    bcc .kernal_encounter_move_sharks_done ; (2/3)
+    lda #CONS_SHARK_LEFT_START     ; (2)
+    bne .kernal_encounter_move_sharks_turn ; (2/3) always
+.kernal_encounter_move_sharks_left
+    dec SharkPlaces,x              ; (6)
+    cmp #CONS_SHARK_LEFT_END+1+1   ; (2)
+    bcs .kernal_encounter_move_sharks_done ; (2/3)
+    lda #CONS_SHARK_RIGHT_START    ; (2)
+.kernal_encounter_move_sharks_turn
+    sta SharkPlaces,x              ; (4)
+    jsr kernal_encounter_wait_shark ; (6)
+.kernal_encounter_move_sharks_done
+    dex                            ; (2)
+    bpl .kernal_encounter_move_sharks_next ; (2/3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Lets the hunter wait, or swim on. On the other side it turns around.
+kernal_encounter_move_hunter
+    ldy #CONS_HUNT_RANDOM_TURNS    ; (2)
+    jsr kernal_encounter_turn_random ; (6)
+    lda HuntTimer                  ; (3)
+    beq .kernal_encounter_move_hunter_swim ; (2/3)
+    dec HuntTimer                  ; (5)
+    rts                            ; (6)
+.kernal_encounter_move_hunter_swim
+    lda HuntPlace                  ; (3)
+    cmp #CONS_SHARK_LEFT_END       ; (2)
+    bcs .kernal_encounter_move_hunter_left ; (2/3)
+    adc #CONS_HUNT_SPEED           ; (2) carry is clear
+    cmp #CONS_SHARK_RIGHT_END      ; (2)
+    bcc .kernal_encounter_move_hunter_put ; (2/3)
+    lda #CONS_SHARK_LEFT_START     ; (2)
+    bne .kernal_encounter_move_hunter_turn ; (2/3) always
+.kernal_encounter_move_hunter_left
+    sbc #CONS_HUNT_SPEED           ; (2) carry is set
+    cmp #CONS_SHARK_LEFT_END+1     ; (2)
+    bcs .kernal_encounter_move_hunter_put ; (2/3)
+    lda #CONS_SHARK_RIGHT_START    ; (2)
+.kernal_encounter_move_hunter_turn
+    sta HuntPlace                  ; (3)
+    jmp kernal_encounter_rest_hunter ; (3)
+.kernal_encounter_move_hunter_put
+    sta HuntPlace                  ; (3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Puts the hunter out of sight on one side, by chance, also when it was shot
+kernal_encounter_start_hunter
+    ldy #CONS_SHARK_RIGHT_START    ; (2)
+    lda RandomHigh                 ; (3)
+    lsr                            ; (2)
+    bcc .kernal_encounter_start_hunter_put ; (2/3)
+    ldy #CONS_SHARK_LEFT_START     ; (2)
+.kernal_encounter_start_hunter_put
+    sty HuntPlace                  ; (3)
+; Gives the hunter a random wait and a random height for its next dash
+kernal_encounter_rest_hunter
+    ldy #CONS_HUNT_RANDOM_TURNS    ; (2)
+    jsr kernal_encounter_turn_random ; (6)
+    lda RandomLow                  ; (3)
+    and #CONS_HUNT_WAIT_RANDOM     ; (2)
+    clc                            ; (2)
+    adc #CONS_HUNT_WAIT_MIN        ; (2)
+    sta HuntTimer                  ; (3)
+    lda RandomHigh                 ; (3)
+    and #CONS_HUNT_TOP_RANDOM      ; (2)
+.kernal_encounter_rest_hunter_fit
+    cmp #CONS_HUNT_TOPS            ; (2)
+    bcc .kernal_encounter_rest_hunter_fits ; (2/3)
+    sbc #CONS_HUNT_TOPS            ; (2)
+    bcs .kernal_encounter_rest_hunter_fit ; (2/3) always
+.kernal_encounter_rest_hunter_fits
+    adc #CONS_HUNT_TOP_FIRST       ; (2) carry is clear
+    sta HuntTop                    ; (3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Copies the 7 rows of the hunter to HuntRows for all 6 bytes of the
+; playfield, because the drawing has no time to look them up.
+kernal_encounter_build_hunter
+    ldx #CONS_SHARK_POINTERS-1     ; (2)
+    stx HuntRow                    ; (3) the byte of the playfield
+    ldx #CONS_HUNT_ROW_BYTES-1     ; (2)
+.kernal_encounter_build_hunter_byte
+    ldy HuntRow                    ; (3)
+    lda Hunt_High,y                ; (4)
+    sta HuntPointer+CONS_POINTER_HIGH ; (3)
+    lda Hunt_Columns,y             ; (4)
+    clc                            ; (2)
+    adc HuntPlace                  ; (3)
+    tay                            ; (2)
+    lda SharkLow,y                 ; (4)
+    sta HuntPointer                ; (3)
+    ldy #CONS_SHARK_FIRST_ROW      ; (2)
+.kernal_encounter_build_hunter_row
+    lda (HuntPointer),y            ; (5)
+    sta HuntRows,x                 ; (4)
+    dex                            ; (2)
+    iny                            ; (2)
+    cpy #CONS_SHARK_BAND_STEPS     ; (2)
+    bne .kernal_encounter_build_hunter_row ; (2/3)
+    dec HuntRow                    ; (5)
+    bpl .kernal_encounter_build_hunter_byte ; (2/3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Ends the shot when it touched a shark on the last screen. The shark is
+; gone and comes back after a random wait. It drops a shell, unless there is
+; one already.
+kernal_encounter_check_hit
+    lda ShotAbove                  ; (3)
+    cmp #CONS_SHOT_NONE            ; (2)
+    beq .kernal_encounter_check_hit_done ; (2/3)
+    bit CXM0FB                     ; (3) bit 7 = the shot touched the playfield
+    bpl .kernal_encounter_check_hit_done ; (2/3)
+    clc                            ; (2)
+    adc #CONS_SHOT_STEP_BELOW      ; (2) the step of the shot
+    lsr                            ; (2)
+    lsr                            ; (2)
+    lsr                            ; (2) 8 steps in a band, 0 = the top one
+    eor #CONS_ENCOUNTER_FLIP       ; (2)
+    sec                            ; (2)
+    adc #CONS_SHARK_BANDS-1        ; (2) now 0 = the lowest one
+    bmi .kernal_encounter_check_hit_done ; (2/3) below the bands, that is the floor
+    bit EncounterKind              ; (3)
+    bmi .kernal_encounter_check_hit_hunter ; (2/3)
+    tax                            ; (2)
+    ldy #CONS_SHARK_RIGHT_START    ; (2) it comes back from the side it was going to
+    lda SharkPlaces,x              ; (4)
+    cmp #CONS_SHARK_LEFT_END       ; (2)
+    bcs .kernal_encounter_check_hit_put ; (2/3)
+    ldy #CONS_SHARK_LEFT_START     ; (2)
+.kernal_encounter_check_hit_put
+    sty SharkPlaces,x              ; (4)
+    jsr kernal_encounter_wait_shark ; (6)
+    jmp .kernal_encounter_check_hit_drop ; (3)
+.kernal_encounter_check_hit_hunter
+    jsr kernal_encounter_start_hunter ; (6)
+.kernal_encounter_check_hit_drop
+    lda ShellY                     ; (3)
+    cmp #CONS_SHELL_AWAY           ; (2)
+    bne .kernal_encounter_check_hit_no_shell ; (2/3)
+    lda ShotX                      ; (3)
+    cmp #CONS_SHELL_WIDTH_LIMIT    ; (2)
+    bcc .kernal_encounter_check_hit_fits ; (2/3)
+    lda #CONS_SHELL_WIDTH_LIMIT-1  ; (2)
+.kernal_encounter_check_hit_fits
+    sta ShellX                     ; (3)
+    lda ShotAbove                  ; (3)
+    sec                            ; (2)
+    sbc #CONS_SHELL_RISE           ; (2) the middle of the shell is where the shot was
+    cmp #CONS_SHELL_LAND_STEP      ; (2)
+    bcc .kernal_encounter_check_hit_sinks ; (2/3)
+    lda #CONS_SHELL_LAND_STEP      ; (2) never lower than the diver can go
+.kernal_encounter_check_hit_sinks
+    sta ShellY                     ; (3)
+    lda #CONS_SHELL_SPEED          ; (2)
+    sta ShellTimer                 ; (3)
+.kernal_encounter_check_hit_no_shell
+    lda #CONS_SHOT_NONE            ; (2)
+    sta ShotAbove                  ; (3)
+    lda #CONS_SHOT_PARKED          ; (2)
+    sta ShotX                      ; (3)
+.kernal_encounter_check_hit_done
+    sta CXCLR                      ; (3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Picks up the shell when the diver touched it on the last screen, and counts
+; it, up to 99. Has to come before kernal_encounter_check_hit, which clears
+; the collisions.
+kernal_encounter_collect_shell
+    lda ShellY                     ; (3)
+    cmp #CONS_SHELL_AWAY           ; (2)
+    beq .kernal_encounter_collect_shell_done ; (2/3)
+    bit CXPPMM                     ; (3) bit 7 = the players touched
+    bpl .kernal_encounter_collect_shell_done ; (2/3)
+    lda #CONS_SHELL_AWAY           ; (2)
+    sta ShellY                     ; (3)
+    ldx ShellsOnes                 ; (3)
+    cpx #CONS_SHELL_LAST_DIGIT     ; (2)
+    bcc .kernal_encounter_collect_shell_one ; (2/3)
+    ldx ShellsTens                 ; (3)
+    cpx #CONS_SHELL_LAST_DIGIT     ; (2)
+    bcs .kernal_encounter_collect_shell_done ; (2/3) 99 already
+    inc ShellsTens                 ; (5)
+    lda #CONS_SHELL_FIRST_DIGIT    ; (2)
+    sta ShellsOnes                 ; (3)
+    rts                            ; (6)
+.kernal_encounter_collect_shell_one
+    inc ShellsOnes                 ; (5)
+.kernal_encounter_collect_shell_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Ends the encounter when a shark touched the diver. The player loses all
+; shells, the ones from before this encounter too.
+kernal_encounter_check_bite
+    bit SharkTouch                 ; (3)
+    bpl .kernal_encounter_check_bite_done ; (2/3)
+    lda #CONS_SHELL_FIRST_DIGIT    ; (2)
+    sta ShellsTens                 ; (3)
+    sta ShellsOnes                 ; (3)
+    lda #CONS_ENCOUNTER_TIME_UP    ; (2)
+    sta EncounterSeconds           ; (3)
+.kernal_encounter_check_bite_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Lets the shell sink until it lands
+kernal_encounter_sink_shell
+    lda ShellY                     ; (3)
+    cmp #CONS_SHELL_LAND_STEP      ; (2) also when there is no shell
+    bcs .kernal_encounter_sink_shell_done ; (2/3)
+    dec ShellTimer                 ; (5)
+    bne .kernal_encounter_sink_shell_done ; (2/3)
+    lda #CONS_SHELL_SPEED          ; (2)
+    sta ShellTimer                 ; (3)
+    inc ShellY                     ; (5)
+.kernal_encounter_sink_shell_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Data, bank 2
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    include "./includes/shark/kernal_encounter_data.h"
 Bank_Encounter_End
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Epilogue, bank 2

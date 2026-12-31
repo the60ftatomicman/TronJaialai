@@ -347,3 +347,246 @@ PulseStep SET (CONS_EXPLORE_PULSE_PATH*CONS_EXPLORE_PULSE_ONE+{1}-1)/{1}
 .DONE
     PLAYERS_OFF
     ENDM
+; HUNT_STEP
+; Draws 1 step of the hunter, 2 lines. Has to begin at cycle 0 to 4 of the 1st
+; line, and ends at cycle 67 of the 2nd, before the sta WSYNC.
+; usage: HUNT_STEP      A = the diver, X = the shot, Y = step. Sets them for
+;                       the next step
+    MAC HUNT_STEP
+    sta GRP0                ; (3)
+    stx ENAM0               ; (3)
+    ldx HuntRow             ; (3)
+    lda HuntRows+CONS_SHARK_ROWS*0,x ; (4)
+    sta PF0                 ; (3) at most @20, 22 is the limit
+    lda HuntRows+CONS_SHARK_ROWS*1,x ; (4)
+    sta PF1                 ; (3) at most @27, 27 is the limit
+    lda HuntRows+CONS_SHARK_ROWS*2,x ; (4)
+    sta PF2                 ; (3) at most @34, 38 is the limit
+    lda HuntRows+CONS_SHARK_ROWS*3,x ; (4)
+    sta PF0                 ; (3) @37 to 41, 28 to 49
+    lda HuntRows+CONS_SHARK_ROWS*4,x ; (4)
+    sta PF1                 ; (3) @44 to 48, 39 to 54
+    lda HuntRows+CONS_SHARK_ROWS*5,x ; (4)
+    sta PF2                 ; (3) @51 to 55, 50 to 64
+    lda (ShellPointer),y    ; (5)
+    sta GRP1                ; (3)
+    lda (DiverPointer2),y   ; (5)
+    sta WSYNC               ; (3) at most @71
+    sta GRP0                ; (3)
+    lda HuntRows+CONS_SHARK_ROWS*0,x ; (4)
+    sta PF0                 ; (3) @10
+    lda HuntRows+CONS_SHARK_ROWS*1,x ; (4)
+    sta PF1                 ; (3) @17
+    lda HuntRows+CONS_SHARK_ROWS*2,x ; (4)
+    sta PF2                 ; (3) @24
+    SLEEP CONS_HUNT_LINE_2_DELAY ; (5)
+    lda HuntRows+CONS_SHARK_ROWS*3,x ; (4)
+    sta PF0                 ; (3) @36
+    lda HuntRows+CONS_SHARK_ROWS*4,x ; (4)
+    sta PF1                 ; (3) @43
+    lda HuntRows+CONS_SHARK_ROWS*5,x ; (4)
+    sta PF2                 ; (3) @50
+    ldx #CONS_SHOT_HIDE     ; (2)
+    cpy ShotRow             ; (3)
+    bne .NO_SHOT            ; (2-3)
+    ldx #CONS_SHOT_SHOW     ; (2)
+.NO_SHOT
+    iny                     ; (2)
+    lda (DiverPointer),y    ; (5)
+    ENDM
+;--------
+; FLOOR_LINE
+; Draws the sea floor on 1 line, first the left half and then the right.
+; Has to begin at cycle 11 of the line, takes 42 cycles
+; usage: FLOOR_LINE    Y = step, counted from the last band of sharks
+    MAC FLOOR_LINE
+    lda FloorTables+CONS_FLOOR_TABLE_0,y ; (4)
+    sta PF0                 ; (3) @18, at most 22
+    lda FloorTables+CONS_FLOOR_TABLE_1,y ; (4)
+    sta PF1                 ; (3) @25, at most 28
+    lda FloorTables+CONS_FLOOR_TABLE_2,y ; (4)
+    sta PF2                 ; (3) @32, at most 38
+    lda FloorTables+CONS_FLOOR_TABLE_3,y ; (4)
+    sta PF0                 ; (3) @39, 28 to 49
+    lda FloorTables+CONS_FLOOR_TABLE_4,y ; (4)
+    sta PF1                 ; (3) @46, 39 to 54
+    lda FloorTables+CONS_FLOOR_TABLE_5,y ; (4)
+    sta PF2                 ; (3) @53, 50 to 64
+    ENDM
+;--------
+; FLOOR_ROW
+; Stores the part of a row of the sea floor that table FloorTable needs, see
+; kernal_encounter_data.h. 0 to 5 are the playfield, once for each step.
+; No code.
+; usage: FLOOR_ROW %a,%b,%c,%d  4 groups of 10 blocks, left to right, 1 = floor
+    MAC FLOOR_ROW
+    if FloorTable == 0
+.IN     SET {1}>>CONS_FLOOR_PF0_SHIFT ; blocks 0 to 3
+    endif
+    if FloorTable == 1      ; blocks 4 to 11
+.IN     SET ({1}*CONS_FLOOR_GROUP_VALUES+{2})>>(CONS_FLOOR_GROUP_SHIFT-4)
+    endif
+    if FloorTable == 2      ; blocks 12 to 19
+.IN     SET {2}
+    endif
+    if FloorTable == 3      ; blocks 16 to 23, PF0 shows the last 4
+.IN     SET ({2}*CONS_FLOOR_GROUP_VALUES+{3})>>(CONS_FLOOR_GROUP_SHIFT-6)
+    endif
+    if FloorTable == 4      ; blocks 24 to 31
+.IN     SET ({3}*CONS_FLOOR_GROUP_VALUES+{4})>>(CONS_FLOOR_GROUP_SHIFT-4)
+    endif
+    if FloorTable == 5      ; blocks 32 to 39
+.IN     SET {4}
+    endif
+.OUT    SET .IN
+    if FloorTable != 1 && FloorTable != 4 ; PF0 and PF2 show their bits the other way around
+.OUT    SET CONS_FLOOR_NO_BITS
+    if .IN & CONS_BIT_0
+.OUT    SET .OUT | CONS_BIT_7
+    endif
+    if .IN & CONS_BIT_1
+.OUT    SET .OUT | CONS_BIT_6
+    endif
+    if .IN & CONS_BIT_2
+.OUT    SET .OUT | CONS_BIT_5
+    endif
+    if .IN & CONS_BIT_3
+.OUT    SET .OUT | CONS_BIT_4
+    endif
+    if .IN & CONS_BIT_4
+.OUT    SET .OUT | CONS_BIT_3
+    endif
+    if .IN & CONS_BIT_5
+.OUT    SET .OUT | CONS_BIT_2
+    endif
+    if .IN & CONS_BIT_6
+.OUT    SET .OUT | CONS_BIT_1
+    endif
+    if .IN & CONS_BIT_7
+.OUT    SET .OUT | CONS_BIT_0
+    endif
+    endif
+    REPEAT CONS_FLOOR_ROW_STEPS
+    .byte .OUT & CONS_FLOOR_ALL
+    REPEND
+FloorRowCount SET FloorRowCount+1
+    ENDM
+;--------
+; DIVER_ROW
+; Stores a row of the diver when it belongs in table DiverHalf, 0 = the 1st,
+; 3rd, 5th row and so on, 1 = the rows between them. Puts empty steps between
+; the sprites. No code.
+; usage: DIVER_ROW %xxxxxxxx
+    MAC DIVER_ROW
+    if DiverRowCount > 0 && DiverRowCount%CONS_DIVER_LINES == 0
+    .DS CONS_DIVER_PAD, CONS_DIVER_HIDE
+    endif
+    if DiverRowCount%CONS_DIVER_HALVES == DiverHalf
+    .byte {1}
+    endif
+DiverRowCount SET DiverRowCount+1
+    ENDM
+;--------
+; SHARK_ROW
+; Keeps a row of the shark in SharkArt_0 to SharkArt_6, and flipped in
+; SharkFlip_0 to SharkFlip_6. No code.
+; usage: SHARK_ROW %xxxxxxxxxx
+    MAC SHARK_ROW
+.FLIP   SET 0
+    if {1} & (1<<0)
+.FLIP   SET .FLIP | (1<<9)
+    endif
+    if {1} & (1<<1)
+.FLIP   SET .FLIP | (1<<8)
+    endif
+    if {1} & (1<<2)
+.FLIP   SET .FLIP | (1<<7)
+    endif
+    if {1} & (1<<3)
+.FLIP   SET .FLIP | (1<<6)
+    endif
+    if {1} & (1<<4)
+.FLIP   SET .FLIP | (1<<5)
+    endif
+    if {1} & (1<<5)
+.FLIP   SET .FLIP | (1<<4)
+    endif
+    if {1} & (1<<6)
+.FLIP   SET .FLIP | (1<<3)
+    endif
+    if {1} & (1<<7)
+.FLIP   SET .FLIP | (1<<2)
+    endif
+    if {1} & (1<<8)
+.FLIP   SET .FLIP | (1<<1)
+    endif
+    if {1} & (1<<9)
+.FLIP   SET .FLIP | (1<<0)
+    endif
+    if SharkRowCount == 0
+SharkArt_0 SET {1}
+SharkFlip_0 SET .FLIP
+    endif
+    if SharkRowCount == 1
+SharkArt_1 SET {1}
+SharkFlip_1 SET .FLIP
+    endif
+    if SharkRowCount == 2
+SharkArt_2 SET {1}
+SharkFlip_2 SET .FLIP
+    endif
+    if SharkRowCount == 3
+SharkArt_3 SET {1}
+SharkFlip_3 SET .FLIP
+    endif
+    if SharkRowCount == 4
+SharkArt_4 SET {1}
+SharkFlip_4 SET .FLIP
+    endif
+    if SharkRowCount == 5
+SharkArt_5 SET {1}
+SharkFlip_5 SET .FLIP
+    endif
+    if SharkRowCount == 6
+SharkArt_6 SET {1}
+SharkFlip_6 SET .FLIP
+    endif
+SharkRowCount SET SharkRowCount+1
+    ENDM
+;--------
+; SHARK_SLICES
+; Stores every part of the shark that a byte of the playfield can show, from
+; its tail end to its nose end, 7 rows each. No code.
+; usage: SHARK_SLICES SharkArt or SharkFlip, for PF1
+    MAC SHARK_SLICES
+.SHIFT  SET CONS_SHARK_SLICES-1
+    REPEAT CONS_SHARK_SLICES
+    .byte (({1}_0<<CONS_SHARK_SLICE_SHIFT)>>.SHIFT) & CONS_SHARK_BYTE
+    .byte (({1}_1<<CONS_SHARK_SLICE_SHIFT)>>.SHIFT) & CONS_SHARK_BYTE
+    .byte (({1}_2<<CONS_SHARK_SLICE_SHIFT)>>.SHIFT) & CONS_SHARK_BYTE
+    .byte (({1}_3<<CONS_SHARK_SLICE_SHIFT)>>.SHIFT) & CONS_SHARK_BYTE
+    .byte (({1}_4<<CONS_SHARK_SLICE_SHIFT)>>.SHIFT) & CONS_SHARK_BYTE
+    .byte (({1}_5<<CONS_SHARK_SLICE_SHIFT)>>.SHIFT) & CONS_SHARK_BYTE
+    .byte (({1}_6<<CONS_SHARK_SLICE_SHIFT)>>.SHIFT) & CONS_SHARK_BYTE
+.SHIFT  SET .SHIFT-1
+    REPEND
+    ENDM
+;--------
+; SHARK_SLICES_BACK
+; The same for PF0 and PF2, which show their bits the other way around. A
+; row with its bits the other way around is the flipped row. No code.
+; usage: SHARK_SLICES_BACK SharkFlip  for the shark as it is drawn
+;        SHARK_SLICES_BACK SharkArt   for the flipped shark
+    MAC SHARK_SLICES_BACK
+.SHIFT  SET 0
+    REPEAT CONS_SHARK_SLICES
+    .byte (({1}_0<<CONS_SHARK_SLICE_SHIFT)>>.SHIFT) & CONS_SHARK_BYTE
+    .byte (({1}_1<<CONS_SHARK_SLICE_SHIFT)>>.SHIFT) & CONS_SHARK_BYTE
+    .byte (({1}_2<<CONS_SHARK_SLICE_SHIFT)>>.SHIFT) & CONS_SHARK_BYTE
+    .byte (({1}_3<<CONS_SHARK_SLICE_SHIFT)>>.SHIFT) & CONS_SHARK_BYTE
+    .byte (({1}_4<<CONS_SHARK_SLICE_SHIFT)>>.SHIFT) & CONS_SHARK_BYTE
+    .byte (({1}_5<<CONS_SHARK_SLICE_SHIFT)>>.SHIFT) & CONS_SHARK_BYTE
+    .byte (({1}_6<<CONS_SHARK_SLICE_SHIFT)>>.SHIFT) & CONS_SHARK_BYTE
+.SHIFT  SET .SHIFT+1
+    REPEND
+    ENDM
