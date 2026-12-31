@@ -141,17 +141,45 @@ Digits
     .byte %00010001
     .byte %01110111
 ;;;;;;;;;;;;;;;;;;;;;;;
+; THE SHOP, the building. Up to 7 rows, like the player.
+Shop_Sprite
+    .byte %00011000
+    .byte %00111100
+    .byte %01111110
+    .byte %11111111
+    .byte %01111110
+    .byte %01100110
+    .byte %01100110
+    SPRITE_END Shop_Sprite
+;;;;;;;;;;;;;;;;;;;;;;;
+; THE SHOPS: column, row, the gear it sells, what to announce then, and the
+; price in shells. The prices are CONS_SHOP_PRICE_ in shark_constants.h. The
+; player buys by pressing the button right next to the shop.
+; Column 0 to 58 and row 0 to 19 are blocks of kernal_explore_map.h, for the
+; top left corner. A shop is 2 blocks wide and 2 tall, on land or on water.
+; The player has to be able to get right next to it. At an odd column the
+; shop disappears a little early at the side of the screen.
+; Only one is open: the first from the top with gear the player does not
+; own yet. When there is none the last one stays open, and CONS_GEAR_NONE
+; there means that it has nothing to sell. The announcements are in
+; kernal_announce_data.h.
+Shops
+    SHOP 28, 10, CONS_GEAR_TRACKER, CONS_ANNOUNCE_TRACKER, CONS_SHOP_PRICE_TRACKER
+    SHOP 14,  7, CONS_GEAR_SUBMERSIBLE, CONS_ANNOUNCE_SUBMERSIBLE, CONS_SHOP_PRICE_SUBMERSIBLE
+    SHOP 46,  4, CONS_GEAR_NONE, CONS_ANNOUNCE_NONE, CONS_SHOP_PRICE_NONE
+Shops_End
+;;;;;;;;;;;;;;;;;;;;;;;
 ; The tables below make the kernal work. No need to change them.
 ;;;;;;;;;;;;;;;;;;;;;;;
 Sprite_Low                  ; left, right
     .byte <Player_Left, <Player_Right
 Sprite_High
     .byte >Player_Left, >Player_Right
-; Directions in the order up, down, left, right
+; Directions in the order up, down, left, right, and then the shop
 Hunter_Low
-    .byte <Hunter_Up, <Hunter_Down, <Hunter_Left, <Hunter_Right
+    .byte <Hunter_Up, <Hunter_Down, <Hunter_Left, <Hunter_Right, <Shop_Sprite
 Hunter_High
-    .byte >Hunter_Up, >Hunter_Down, >Hunter_Left, >Hunter_Right
+    .byte >Hunter_Up, >Hunter_Down, >Hunter_Left, >Hunter_Right, >Shop_Sprite
 HunterFrom                  ; where it starts, behind a player that goes this way
     .byte CONS_EXPLORE_HUNTER_AWAY, CONS_EXPLORE_HUNTER_TOP, CONS_EXPLORE_HUNTER_RIGHT, CONS_EXPLORE_HUNTER_LEFT
 HunterPan                   ; how far it moves on the screen when the view pans, 248 is 8 back

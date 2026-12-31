@@ -71,6 +71,8 @@
     jmp kernal_encounter_start ; (3)
     bit CONS_HOTSPOT_TITLE  ; (4) CONS_SWITCH_TO_TITLE, also used at power on
     jmp Start               ; (3)
+    bit CONS_HOTSPOT_ANNOUNCE   ; (4) CONS_SWITCH_TO_ANNOUNCE
+    jmp kernal_announce_start   ; (3)
     ENDM
 ;--------
 ; MAP_POINTER
@@ -230,4 +232,118 @@ PulseStep SET (CONS_EXPLORE_PULSE_PATH*CONS_EXPLORE_PULSE_ONE+{1}-1)/{1}
         err
     endif
     .DS CONS_PLAYER_ROWS-(. - {1}), CONS_PLAYER_HIDE
+    ENDM
+;;;;;;;;;;;;;;;;;;;;;;;
+; SHOP column, row, gear, announcement, price
+; One shop of the list in kernal_explore_data.h
+    MAC SHOP
+    if {1} > CONS_SHOP_LAST_COLUMN || {2} > CONS_SHOP_LAST_ROW
+        echo "SHARK ERROR: a SHOP must be at column 0 to 58 and row 0 to 19"
+        err
+    endif
+    if {5} < 0 || {5} > CONS_SHOP_PRICE_MOST
+        echo "SHARK ERROR: a shop price must be 0 to 99"
+        err
+    endif
+    .byte {1}, {2}, {3}, {4}, {5}/CONS_SHOP_PRICE_DIGIT, {5}%CONS_SHOP_PRICE_DIGIT
+    ENDM
+;;;;;;;;;;;;;;;;;;;;;;;
+; TEXT_END text
+; Goes after a line of text in kernal_announce_data.h, and fills it up to 12
+; letters with spaces.
+    MAC TEXT_END
+    if . - {1} > CONS_ANNOUNCE_TEXT_LETTERS
+        echo "SHARK ERROR: a text in kernal_announce_data.h has more than 12 letters"
+        err
+    endif
+    .DS CONS_ANNOUNCE_TEXT_LETTERS-(. - {1}), CONS_ANNOUNCE_ASCII_SPACE
+    ENDM
+;;;;;;;;;;;;;;;;;;;;;;;
+; PICTURE_ROW 6 bytes
+; One row of kernal_announce_pictures.h, from left to right. The build reads
+; that file 6 times, once for each column, and takes byte PictureColumn.
+    MAC PICTURE_ROW
+    if PictureColumn == 0
+    .byte {1}
+    endif
+    if PictureColumn == 1
+    .byte {2}
+    endif
+    if PictureColumn == 2
+    .byte {3}
+    endif
+    if PictureColumn == 3
+    .byte {4}
+    endif
+    if PictureColumn == 4
+    .byte {5}
+    endif
+    if PictureColumn == 5
+    .byte {6}
+    endif
+    ENDM
+;;;;;;;;;;;;;;;;;;;;;;;
+; COLUMNS_LINE graphics, bytes from one column to the next, delay
+; Draws row X of 6 columns on one line, with 3 copies of both players. The
+; last 3 bytes have to land while the first 3 are drawn. Ends @54.
+    MAC COLUMNS_LINE
+    sta WSYNC
+    SLEEP CONS_ANNOUNCE_DRAW_DELAY ; (3)
+    lda {1},x
+    sta GRP0                ; @10
+    lda {1}+{2},x
+    sta GRP1                ; @17
+    lda {1}+{2}*2,x
+    sta GRP0                ; @24
+    ldy {1}+{2}*5,x
+    lda {1}+{2}*4,x
+    sta TextSpare
+    lda {1}+{2}*3,x
+    ldx TextSpare           ; @42
+    sta GRP1                ; @45, 45 or 46
+    stx GRP0                ; @48
+    sty GRP1                ; @51
+    sta GRP0                ; @54, only to show the last byte
+    ENDM
+;;;;;;;;;;;;;;;;;;;;;;;
+; PLAYERS_OFF
+; The line under a picture or a text
+    MAC PLAYERS_OFF
+    sta WSYNC
+    lda #CONS_ANNOUNCE_CLEAR
+    sta GRP0
+    sta GRP1
+    sta GRP0
+    ENDM
+;;;;;;;;;;;;;;;;;;;;;;;
+; PICTURE_BLOCK
+; Draws the rows from PictureRow up to PictureEnd, 2 lines each
+    MAC PICTURE_BLOCK
+    ldx PictureRow
+.ROW
+    COLUMNS_LINE Picture_0, CONS_PAGE_SIZE
+    ldx PictureRow
+    COLUMNS_LINE Picture_0, CONS_PAGE_SIZE
+    inc PictureRow
+    ldx PictureRow
+    cpx PictureEnd
+    bne .ROW                ; @68
+    PLAYERS_OFF
+    ENDM
+;;;;;;;;;;;;;;;;;;;;;;;
+; TEXT_BLOCK graphics
+; Draws the 6 columns of a line of text
+    MAC TEXT_BLOCK
+    ldy #CONS_ANNOUNCE_TEXT_LAST_LINE
+    sty TextLine
+    ldx TextRow,y
+.LINE
+    COLUMNS_LINE {1}, CONS_ANNOUNCE_TEXT_ROWS
+    dec TextLine
+    bmi .DONE
+    ldy TextLine
+    ldx TextRow,y
+    bpl .LINE               ; @71, always
+.DONE
+    PLAYERS_OFF
     ENDM

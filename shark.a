@@ -64,6 +64,10 @@ Variables_Kept_End
 ; ---- kernal_explore
     seg.u Variables_Explore
     org Variables_Kept_End
+ShopAnnounce    .byte   ; what to announce about the shop, 0 = nothing. Same place as AnnounceNew
+ShopShortTens   .byte   ; shells left after buying, 2 digits. The tens are below 0 when the player
+ShopShortOnes   .byte   ; is short. Same place as AnnounceShortTens and AnnounceShortOnes
+FireHistory     .byte   ; the fire button, bit 0 = now, bit 1 = the frame before, 0 = pressed
 PlayerHeld      .byte   ; joystick directions held on the last frame
 PlayerTimer     .byte
 TryX            .byte   ; where the player wants to go
@@ -97,9 +101,9 @@ ExploreFrames   .byte   ; left of this second
 PlayerMoved     .byte   ; not 0 when the player or the view moved on this frame
 HunterSeconds   .byte   ; in the closest range until the hunter comes, 0 = it is out
 HunterFrames    .byte   ; left of this second
-HunterX         .byte   ; same as for the player
+HunterX         .byte   ; same as for the player. The open shop uses these 3 until the hunter comes
 HunterY         .byte   ; 84 = below the map, out of sight
-HunterDirection .byte
+HunterDirection .byte   ; 4 = it is the shop
 HunterPointer   .DS CONS_POINTER_SIZE
 HunterMask      .DS CONS_POINTER_SIZE
 DrawRow         .byte   ; map row being drawn
@@ -116,6 +120,27 @@ LineColor       .byte   ; of the red line, without the tracker it looks like the
     org Variables_Kept_End
 EncounterSeconds .byte  ; until the game goes back to the map
 EncounterFrames .byte   ; left of this second
+; ---- kernal_announce
+    seg.u Variables_Announce
+    org Variables_Kept_End
+AnnounceNew     .byte   ; which one to show, a CONS_ANNOUNCE_ number. The kernal before sets it
+AnnounceShortTens .byte ; below 0 = say how many shells are missing. The kernal before sets
+AnnounceShortOnes .byte ; both. Then the number to show, as 2 letters
+AnnounceFire    .byte   ; the fire button, bit 0 = now, bit 1 = the frame before, 0 = pressed
+AnnounceSeconds .byte   ; until the game goes back to the map
+AnnounceFrames  .byte   ; left of this second
+TextPointer     .DS CONS_POINTER_SIZE ; the letters to turn into graphics
+TextIndex       .byte   ; the letter after this pair
+TextEnd         .byte   ; the letter after the last
+TextLeft        .byte   ; row in Font of the left letter of a pair
+TextRight       .byte
+TextRowsLeft    .byte
+TextLine        .byte   ; lines left to draw
+PictureRow      .byte   ; row being drawn, from the top of the 1st picture
+PictureEnd      .byte   ; the row after the last
+TextSpare       .byte
+TextFirst         .DS CONS_ANNOUNCE_TEXT_BYTES ; graphics, 5 rows for each of 6 columns
+TextSecond        .DS CONS_ANNOUNCE_TEXT_BYTES
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Main loop
 ; (n) is the cycles a line takes, @n is the cycle it ends on
@@ -857,6 +882,10 @@ kernal_explore
     lda #CONS_EXPLORE_PLAYER       ; (2)
     sta COLUP0                     ; (3)
     lda #CONS_EXPLORE_HUNTER       ; (2)
+    ldx HunterSeconds              ; (3)
+    beq .kernal_explore_color_hunter ; (2/3)
+    lda #CONS_EXPLORE_SHOP         ; (2)
+.kernal_explore_color_hunter
     sta COLUP1                     ; (3)
     lda #CONS_EXPLORE_PLAYER_COPIES ; (2)
     sta NUSIZ0                     ; (3)
@@ -1096,6 +1125,7 @@ kernal_explore
     jsr kernal_explore_find_speed  ; (6)
     jsr kernal_explore_count_down  ; (6)
     jsr kernal_explore_move_hunter ; (6)
+    jsr kernal_explore_place_shop  ; (6)
 .kernal_explore_overscan_frozen
     TIMER_WAIT
     lda SWCHB                      ; (4)
@@ -1103,15 +1133,19 @@ kernal_explore
     beq .kernal_explore_quit       ; (2/3)
     lda FreezeSeconds              ; (3)
     bne .kernal_explore_frozen     ; (2/3)
+    lda ShopAnnounce               ; (3)
+    bne .kernal_explore_shop       ; (2/3)
 ; The encounter comes when the hunter touches the player
+    lda HunterSeconds              ; (3)
+    bne .kernal_explore_no_hunter  ; (2/3)
     bit CXPPMM                     ; (3)
     bmi .kernal_explore_leave      ; (2/3)
+    bpl .kernal_explore_stay       ; (2/3) always
 ; or when the time is up, but only on a frame where the player moves, and
 ; never in the critical range or while the hunter is out.
+.kernal_explore_no_hunter
     lda ExploreSeconds             ; (3)
     bne .kernal_explore_stay       ; (2/3)
-    lda HunterSeconds              ; (3)
-    beq .kernal_explore_stay       ; (2/3)
     lda PlayerMoved                ; (3)
     beq .kernal_explore_stay       ; (2/3)
     lda PulseSpeed                 ; (3)
@@ -1140,6 +1174,8 @@ kernal_explore
     dec FreezeSeconds              ; (5)
     beq .kernal_explore_go         ; (2/3)
     jmp kernal_explore             ; (3)
+.kernal_explore_shop
+    jmp Bank_Explore_Switch+CONS_SWITCH_TO_ANNOUNCE ; (3)
 .kernal_explore_quit
     jmp Bank_Explore_Switch+CONS_SWITCH_TO_TITLE ; (3)
 ;;;;;;;;;;;;;;;;;;;;;;;
@@ -1199,6 +1235,8 @@ kernal_explore_return
     sta HunterX                    ; (3)
     sta HunterDirection            ; (3)
     sta FreezeSeconds              ; (3)
+    sta ShopAnnounce               ; (3)
+    sta FireHistory                ; (3) pressed, so the player has to let go first
     lda #CONS_EXPLORE_HUNTER_AWAY  ; (2)
     sta HunterY                    ; (3)
     lda #CONS_EXPLORE_BOB_DOWN     ; (2)
@@ -1225,6 +1263,7 @@ kernal_explore_return
     bpl .kernal_explore_start_water ; (2/3)
     jsr kernal_explore_pick_wait   ; (6)
     jsr kernal_explore_reset_hunter ; (6)
+    jsr kernal_explore_place_shop  ; (6)
     TIMER_WAIT
     SKIP_SCANLINES CONS_EXPLORE_SET_UP_REST ; up to a full frame
     jmp kernal_explore             ; (3)
@@ -1578,6 +1617,40 @@ kernal_explore_check_walls_side
 .kernal_explore_check_walls_done
     rts                            ; (6)
 ;;;;;;;;;;;;;;;;;;;;;;;
+; Sells the gear of shop X when the fire button goes down. Announces the
+; gear, or how many shells the player is short.
+kernal_explore_sell_shop
+    lda FireHistory                ; (3)
+    and #CONS_EXPLORE_FIRE_FRAMES  ; (2)
+    cmp #CONS_EXPLORE_FIRE_PRESSED ; (2)
+    bne .kernal_explore_sell_shop_done ; (2/3)
+    lda Shops+CONS_SHOP_GEAR,x     ; (4)
+    bit Gear                       ; (3)
+    bne .kernal_explore_sell_shop_done ; (2/3) owned already
+    sec                            ; (2) pay, 2 digits
+    lda ShellsOnes                 ; (3)
+    sbc Shops+CONS_SHOP_PRICE_ONES,x ; (4)
+    bcs .kernal_explore_sell_shop_ones ; (2/3)
+    adc #CONS_SHOP_PRICE_DIGIT     ; (2) borrow from the tens
+    clc                            ; (2)
+.kernal_explore_sell_shop_ones
+    sta ShopShortOnes              ; (3)
+    tay                            ; (2)
+    lda ShellsTens                 ; (3)
+    sbc Shops+CONS_SHOP_PRICE_TENS,x ; (4)
+    sta ShopShortTens              ; (3)
+    bcc .kernal_explore_sell_shop_announce ; (2/3) too few shells
+    sta ShellsTens                 ; (3)
+    sty ShellsOnes                 ; (3)
+    lda Shops+CONS_SHOP_GEAR,x     ; (4)
+    ora Gear                       ; (3)
+    sta Gear                       ; (3)
+.kernal_explore_sell_shop_announce
+    lda Shops+CONS_SHOP_ANNOUNCE,x ; (4)
+    sta ShopAnnounce               ; (3)
+.kernal_explore_sell_shop_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
 ; A = pixel from the left of the screen, Y = step from the top
 ; Returns not zero when the map has a wall there. Keeps X.
 kernal_explore_read_map
@@ -1770,6 +1843,7 @@ kernal_explore_move_hunter
     bne .kernal_explore_move_hunter_done ; (2/3)
     ldx PlayerDirection            ; (3) here it comes
     stx HunterDirection            ; (3)
+    sta CXCLR                      ; (3) forget that the player touched the shop
     lda PlayerX                    ; (3)
     sta HunterX                    ; (3)
     lda PlayerY                    ; (3)
@@ -1905,6 +1979,68 @@ kernal_explore_bob_player
 ; Data, bank 1
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
     include "./includes/shark/kernal_explore_data.h"
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Subroutines, bank 1, continued. The place before the data is nearly full.
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Picks the open shop: the first one in Shops with gear that the player
+; does not own, or the last one. Then puts it on the screen, or below the
+; map when it is not in view. When the player is next to it or on it, goes
+; on to kernal_explore_sell_shop. Does nothing while the hunter is out, which
+; has the sprite.
+kernal_explore_place_shop
+    lda INPT4                      ; (3) bit 7 reads 0 when the fire button is pressed
+    asl                            ; (2)
+    rol FireHistory                ; (5)
+    lda HunterSeconds              ; (3)
+    beq .kernal_explore_place_shop_done ; (2/3)
+    ldx #CONS_SHOP_FIRST           ; (2)
+.kernal_explore_place_shop_look
+    cpx #Shops_End-Shops-CONS_SHOP_BYTES ; (2)
+    beq .kernal_explore_place_shop_found ; (2/3)
+    lda Shops+CONS_SHOP_GEAR,x     ; (4)
+    and Gear                       ; (3)
+    beq .kernal_explore_place_shop_found ; (2/3)
+    txa                            ; (2)
+    adc #CONS_SHOP_BYTES           ; (2) carry is clear, X is before the last shop
+    tax                            ; (2)
+    bne .kernal_explore_place_shop_look ; (2/3) always
+.kernal_explore_place_shop_found
+    lda #CONS_EXPLORE_SHOP_LOOK    ; (2)
+    sta HunterDirection            ; (3)
+    lda #CONS_EXPLORE_HUNTER_AWAY  ; (2)
+    sta HunterY                    ; (3)
+    lda Camera                     ; (3)
+    asl                            ; (2)
+    asl                            ; (2)
+    asl                            ; (2) 8 pixels for each step of the view
+    sta TryX                       ; (3)
+    lda Shops+CONS_SHOP_COLUMN,x   ; (4)
+    asl                            ; (2)
+    asl                            ; (2) 4 pixels in a block
+    sec                            ; (2)
+    sbc TryX                       ; (3)
+    bcc .kernal_explore_place_shop_done ; (2/3) left of the screen
+    cmp #CONS_EXPLORE_WIDTH_LIMIT  ; (2)
+    bcs .kernal_explore_place_shop_done ; (2/3) right of it
+    sta HunterX                    ; (3)
+    lda Shops+CONS_SHOP_ROW,x      ; (4)
+    asl                            ; (2)
+    asl                            ; (2) 4 steps in a block
+    sta HunterY                    ; (3)
+    sbc PlayerY                    ; (3) carry is clear, so this is 1 less
+    clc                            ; (2)
+    adc #CONS_EXPLORE_SHOP_REACH+1 ; (2)
+    cmp #CONS_EXPLORE_SHOP_REACH*2+1 ; (2)
+    bcs .kernal_explore_place_shop_done ; (2/3) too far up or down
+    lda HunterX                    ; (3)
+    sbc PlayerX                    ; (3) carry is clear again
+    clc                            ; (2)
+    adc #CONS_EXPLORE_SHOP_REACH+1 ; (2)
+    cmp #CONS_EXPLORE_SHOP_REACH*2+1 ; (2)
+    bcs .kernal_explore_place_shop_done ; (2/3)
+    jmp kernal_explore_sell_shop   ; (3)
+.kernal_explore_place_shop_done
+    rts                            ; (6)
 Bank_Explore_End
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Epilogue, bank 1
@@ -1926,8 +2062,6 @@ Bank_Explore_Switch
 ; The next piece of gameplay. For now it is an empty screen that waits,
 ; and then goes back to the map. The Game Reset switch goes to the title.
 kernal_encounter_start
-    lda #CONS_ENCOUNTER_SOUND_OFF  ; (2) the map may have been beeping
-    sta AUDV0                      ; (3)
     lda #CONS_ENCOUNTER_SECONDS    ; (2)
     sta EncounterSeconds           ; (3)
     lda #CONS_ENCOUNTER_SECOND     ; (2)
@@ -1938,6 +2072,8 @@ kernal_encounter
     VERTICAL_SYNC           ; 4 WSYNCs, 3 lines of VSYNC
 ; Underscan
     TIMER_SETUP CONS_ENCOUNTER_PRESCREEN_LINES
+    lda #CONS_ENCOUNTER_SOUND_OFF  ; (2) the map may have been beeping
+    sta AUDV0                      ; (3)
     lda #CONS_ENCOUNTER_BG         ; (2)
     sta COLUBK                     ; (3)
     TIMER_WAIT
@@ -1986,19 +2122,279 @@ Bank_Encounter_Switch
     .word Bank_Encounter_Switch+CONS_SWITCH_TO_TITLE  ; reset vector
     .word Bank_Encounter_Switch+CONS_SWITCH_TO_TITLE  ; BRK vector
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; BANK 3, free. It only knows the way to the title, for when the console
-; starts here.
+; BANK 3, the announce kernal
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-    org CONS_BANK_FREE_ORG
-    rorg CONS_BANK_FREE_START
+    org CONS_BANK_ANNOUNCE_ORG
+    rorg CONS_BANK_ANNOUNCE_START
+;;;;;;;;;;;;;;;;;;;;;;;
+; Shows the picture and the 2 lines of text of announcement AnnounceNew for
+; a while, and then goes back to the map. Any gameplay kernal can use it:
+; put a CONS_ANNOUNCE_ number in AnnounceNew and jump to the entry
+; CONS_SWITCH_TO_ANNOUNCE. Put 0 in AnnounceShortTens as well, below 0 shows
+; how many shells are missing. The Game Reset switch goes to the title.
+; First 1 black frame to turn the letters into graphics.
+; A press of the fire button goes back to the map early.
+kernal_announce_start
+    lda #CONS_ANNOUNCE_VBLANK_ON   ; (2)
+    sta VBLANK                     ; (3)
+    VERTICAL_SYNC           ; 4 WSYNCs, 3 lines of VSYNC
+    TIMER_SETUP CONS_ANNOUNCE_SET_UP_LINES
+    lda #CONS_ANNOUNCE_CLEAR       ; (2) undo what the map left behind
+    sta AUDV0                      ; (3)
+    sta PF0                        ; (3)
+    sta PF1                        ; (3)
+    sta PF2                        ; (3)
+    sta ENABL                      ; (3)
+    sta GRP0                       ; (3)
+    sta GRP1                       ; (3)
+    sta GRP0                       ; (3)
+    sta REFP0                      ; (3)
+    sta REFP1                      ; (3)
+    sta AnnounceFire               ; (3) pressed, so the player has to let go first
+    lda #CONS_ANNOUNCE_SECONDS     ; (2)
+    sta AnnounceSeconds            ; (3)
+    lda #CONS_ANNOUNCE_SECOND      ; (2)
+    sta AnnounceFrames             ; (3)
+    jsr kernal_announce_pick_text  ; (6)
+    ldy #CONS_ANNOUNCE_FIRST_LETTER ; (2)
+    ldx #TextFirst-TextFirst       ; (2)
+    jsr kernal_announce_build_text ; (6)
+    ldy #CONS_ANNOUNCE_TEXT_LETTERS ; (2)
+    ldx #TextSecond-TextFirst      ; (2)
+    jsr kernal_announce_build_text ; (6)
+    TIMER_WAIT
+    SKIP_SCANLINES CONS_ANNOUNCE_SET_UP_REST ; up to a full frame
+kernal_announce
+    lda #CONS_ANNOUNCE_VBLANK_ON   ; (2)
+    sta VBLANK                     ; (3)
+    VERTICAL_SYNC           ; 4 WSYNCs, 3 lines of VSYNC
+; Underscan
+    TIMER_SETUP CONS_ANNOUNCE_PRESCREEN_LINES
+    lda #CONS_ANNOUNCE_BG          ; (2)
+    sta COLUBK                     ; (3)
+    lda #CONS_ANNOUNCE_NUSIZ       ; (2)
+    sta NUSIZ0                     ; (3) three copies, 16 pixels apart
+    sta NUSIZ1                     ; (3)
+    sta VDELP0                     ; (3) bit 0 on, new graphics wait for a write
+    sta VDELP1                     ; (3) to the other player
+    lda #CONS_ANNOUNCE_HMP0        ; (2)
+    sta HMP0                       ; (3) 1 pixel left
+    lda #CONS_ANNOUNCE_HMP1        ; (2)
+    sta HMP1                       ; (3) 2 pixels left
+    sta WSYNC                      ; (3)
+    SLEEP CONS_ANNOUNCE_POS_DELAY ; (37)
+    sta RESP0                      ; (3) @40, player 0 to pixel 56
+    sta RESP1                      ; (3) @43, player 1 to pixel 64
+    sta WSYNC                      ; (3)
+    sta HMOVE                      ; (3)
+    TIMER_WAIT
+    lda #CONS_ANNOUNCE_VBLANK_OFF  ; (2)
+    sta VBLANK                     ; (3)
+; The screen: the picture in the top half, the text below it. PICTURE_BLOCK
+; and TEXT_BLOCK are in shark_macros.h.
+    ldx AnnounceNew                ; (3)
+    lda Announce_Color-1,x         ; (4)
+    sta COLUP0                     ; (3)
+    sta COLUP1                     ; (3)
+    lda AnnouncePicture-1,x        ; (4)
+    sta PictureRow                 ; (3)
+    clc                            ; (2)
+    adc #CONS_ANNOUNCE_PICTURE_ROWS ; (2)
+    sta PictureEnd                 ; (3) 0 after the 8th picture
+    SKIP_SCANLINES CONS_ANNOUNCE_TOP_LINES
+    PICTURE_BLOCK
+    SKIP_SCANLINES CONS_ANNOUNCE_MIDDLE_LINES
+    lda #CONS_ANNOUNCE_TEXT_1_COLOR ; (2)
+    sta COLUP0                     ; (3)
+    sta COLUP1                     ; (3)
+    TEXT_BLOCK TextFirst
+    SKIP_SCANLINES CONS_ANNOUNCE_BETWEEN_LINES
+    lda #CONS_ANNOUNCE_TEXT_2_COLOR ; (2)
+    sta COLUP0                     ; (3)
+    sta COLUP1                     ; (3)
+    TEXT_BLOCK TextSecond
+    SKIP_SCANLINES CONS_ANNOUNCE_BOTTOM_LINES
+; Overscan
+    lda #CONS_ANNOUNCE_VBLANK_ON   ; (2)
+    sta VBLANK                     ; (3)
+    TIMER_SETUP CONS_ANNOUNCE_OFFSCREEN_LINES
+    jsr kernal_announce_count_down ; (6)
+    jsr kernal_announce_read_button ; (6)
+    TIMER_WAIT
+    lda SWCHB                      ; (4)
+    and #CONS_ANNOUNCE_RESET_SWITCH ; (2) reads 0 when pressed
+    beq .kernal_announce_quit      ; (2/3)
+    lda AnnounceSeconds            ; (3)
+    beq .kernal_announce_leave     ; (2/3)
+    jmp kernal_announce            ; (3)
+.kernal_announce_leave
+    lda #CONS_ANNOUNCE_CLEAR       ; (2)
+    sta VDELP0                     ; (3)
+    sta VDELP1                     ; (3)
+    jmp Bank_Announce_Switch+CONS_SWITCH_TO_EXPLORE_RETURN ; (3)
+.kernal_announce_quit
+    jmp Bank_Announce_Switch+CONS_SWITCH_TO_TITLE ; (3)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Subroutines, bank 3
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Counts down to going back to the map
+kernal_announce_count_down
+    dec AnnounceFrames             ; (5)
+    bne .kernal_announce_count_down_done ; (2/3)
+    lda #CONS_ANNOUNCE_SECOND      ; (2)
+    sta AnnounceFrames             ; (3)
+    dec AnnounceSeconds            ; (5)
+.kernal_announce_count_down_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Ends the announcement when the fire button goes down
+kernal_announce_read_button
+    lda INPT4                      ; (3) bit 7 reads 0 when pressed
+    asl                            ; (2)
+    rol AnnounceFire               ; (5)
+    lda AnnounceFire               ; (3)
+    and #CONS_ANNOUNCE_FIRE_FRAMES ; (2)
+    cmp #CONS_ANNOUNCE_FIRE_PRESSED ; (2)
+    bne .kernal_announce_read_button_done ; (2/3)
+    lda #CONS_ANNOUNCE_CLEAR       ; (2)
+    sta AnnounceSeconds            ; (3)
+.kernal_announce_read_button_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Points TextPointer at the words: those of announcement AnnounceNew, or
+; those about missing shells when the player is short
+kernal_announce_pick_text
+    lda AnnounceShortTens          ; (3)
+    bmi .kernal_announce_pick_text_short ; (2/3)
+    ldx AnnounceNew                ; (3)
+    lda AnnounceText_Low-1,x       ; (4) they count from 1
+    sta TextPointer                ; (3)
+    lda AnnounceText_High-1,x      ; (4)
+    sta TextPointer+CONS_POINTER_HIGH ; (3)
+    rts                            ; (6)
+; The 2 digits are shells minus price, below 0. Turn them into price minus
+; shells, and then into letters.
+.kernal_announce_pick_text_short
+    eor #CONS_ANNOUNCE_FLIP        ; (2) makes it -1 - A
+    sta AnnounceShortTens          ; (3)
+    lda #CONS_ANNOUNCE_DIGITS      ; (2)
+    sec                            ; (2)
+    sbc AnnounceShortOnes          ; (3)
+    cmp #CONS_ANNOUNCE_DIGITS      ; (2)
+    bcc .kernal_announce_pick_text_ones ; (2/3)
+    inc AnnounceShortTens          ; (5) 10 ones are 1 ten
+    lda #CONS_ANNOUNCE_CLEAR       ; (2)
+.kernal_announce_pick_text_ones
+    sta AnnounceShortOnes          ; (3)
+    ldx #<Announce_Short_Line_1    ; (2)
+    ldy #>Announce_Short_Line_1    ; (2)
+    lda AnnounceShortTens          ; (3)
+    bne .kernal_announce_pick_text_words ; (2/3)
+    lda AnnounceShortOnes          ; (3)
+    cmp #CONS_ANNOUNCE_ONE_SHELL   ; (2)
+    bne .kernal_announce_pick_text_words ; (2/3)
+    ldx #<Announce_Short_1_Line_1  ; (2)
+    ldy #>Announce_Short_1_Line_1  ; (2)
+.kernal_announce_pick_text_words
+    stx TextPointer                ; (3)
+    sty TextPointer+CONS_POINTER_HIGH ; (3)
+    lda AnnounceShortOnes          ; (3)
+    ora #CONS_ANNOUNCE_ASCII_0     ; (2)
+    ldx AnnounceShortTens          ; (3)
+    beq .kernal_announce_pick_text_1_digit ; (2/3)
+    sta AnnounceShortOnes          ; (3)
+    txa                            ; (2)
+    ora #CONS_ANNOUNCE_ASCII_0     ; (2)
+    sta AnnounceShortTens          ; (3)
+    rts                            ; (6)
+.kernal_announce_pick_text_1_digit
+    sta AnnounceShortTens          ; (3) to the left, and a space after it
+    lda #CONS_ANNOUNCE_ASCII_SPACE ; (2)
+    sta AnnounceShortOnes          ; (3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Turns the 12 letters from Y on at TextPointer into 6 columns of 5 rows, 2 letters
+; in each column. X = where they go, counted from TextFirst.
+kernal_announce_build_text
+    tya                            ; (2)
+    clc                            ; (2)
+    adc #CONS_ANNOUNCE_TEXT_LETTERS ; (2)
+    sta TextEnd                    ; (3)
+.kernal_announce_build_text_pair
+    jsr kernal_announce_find_letter ; (6)
+    sta TextLeft                   ; (3)
+    jsr kernal_announce_find_letter ; (6)
+    sta TextRight                  ; (3)
+    sty TextIndex                  ; (3)
+    lda #CONS_ANNOUNCE_TEXT_ROWS   ; (2)
+    sta TextRowsLeft               ; (3)
+.kernal_announce_build_text_row
+    ldy TextLeft                   ; (3)
+    lda Font,y                     ; (4)
+    and #CONS_ANNOUNCE_LETTER_LEFT ; (2)
+    sta TextFirst,x                ; (4)
+    ldy TextRight                  ; (3)
+    lda Font,y                     ; (4)
+    and #CONS_ANNOUNCE_LETTER_RIGHT ; (2)
+    ora TextFirst,x                ; (4)
+    sta TextFirst,x                ; (4)
+    inc TextLeft                   ; (5)
+    inc TextRight                  ; (5)
+    inx                            ; (2)
+    dec TextRowsLeft               ; (5)
+    bne .kernal_announce_build_text_row ; (2/3)
+    ldy TextIndex                  ; (3)
+    cpy TextEnd                    ; (3)
+    bne .kernal_announce_build_text_pair ; (2/3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Reads letter Y at TextPointer and moves Y on. Returns the row in Font where
+; it starts. Font has the space, 0 to 9 and A to Z. A # is the next digit of
+; the missing shells. Others show as a space.
+kernal_announce_find_letter
+    lda (TextPointer),y            ; (5)
+    iny                            ; (2)
+    cmp #CONS_ANNOUNCE_ASCII_NUMBER ; (2)
+    bne .kernal_announce_find_letter_look ; (2/3)
+    lda AnnounceShortTens          ; (3)
+    sta TextSpare                  ; (3)
+    lda AnnounceShortOnes          ; (3)
+    sta AnnounceShortTens          ; (3)
+    lda TextSpare                  ; (3)
+.kernal_announce_find_letter_look
+    sec                            ; (2)
+    sbc #CONS_ANNOUNCE_ASCII_0     ; (2)
+    bcc .kernal_announce_find_letter_space ; (2/3)
+    cmp #CONS_ANNOUNCE_DIGITS      ; (2)
+    bcc .kernal_announce_find_letter_found ; (2/3)
+    sbc #CONS_ANNOUNCE_ASCII_GAP   ; (2) between 9 and A
+    cmp #CONS_ANNOUNCE_DIGITS      ; (2)
+    bcc .kernal_announce_find_letter_space ; (2/3)
+    cmp #CONS_ANNOUNCE_LETTERS     ; (2)
+    bcs .kernal_announce_find_letter_space ; (2/3)
+.kernal_announce_find_letter_found
+    adc #CONS_ANNOUNCE_AFTER_SPACE ; (2) carry is clear
+    sta TextSpare                  ; (3)
+    asl                            ; (2)
+    asl                            ; (2)
+    adc TextSpare                  ; (3) 5 rows for each letter
+    rts                            ; (6)
+.kernal_announce_find_letter_space
+    lda #CONS_ANNOUNCE_SPACE       ; (2)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Data, bank 3
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    include "./includes/shark/kernal_announce_data.h"
+Bank_Announce_End
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Epilogue, bank 3
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-    org CONS_BANK_FREE_ORG+CONS_SWITCH_OFFSET
-    rorg CONS_BANK_FREE_START+CONS_SWITCH_OFFSET
-Bank_Free_Switch
+    org CONS_BANK_ANNOUNCE_ORG+CONS_SWITCH_OFFSET
+    rorg CONS_BANK_ANNOUNCE_START+CONS_SWITCH_OFFSET
+Bank_Announce_Switch
     BANK_SWITCH
-    org CONS_BANK_FREE_ORG+CONS_VECTORS_OFFSET
-    rorg CONS_BANK_FREE_START+CONS_VECTORS_OFFSET
-    .word Bank_Free_Switch+CONS_SWITCH_TO_TITLE  ; reset vector
-    .word Bank_Free_Switch+CONS_SWITCH_TO_TITLE  ; BRK vector
+    org CONS_BANK_ANNOUNCE_ORG+CONS_VECTORS_OFFSET
+    rorg CONS_BANK_ANNOUNCE_START+CONS_VECTORS_OFFSET
+    .word Bank_Announce_Switch+CONS_SWITCH_TO_TITLE  ; reset vector
+    .word Bank_Announce_Switch+CONS_SWITCH_TO_TITLE  ; BRK vector

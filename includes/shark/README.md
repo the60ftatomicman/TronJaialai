@@ -11,7 +11,7 @@ The kernals share the same RAM and only one runs at a time, so each one can use 
 | `kernal_title` | 0 | `kernal_title_data.h` |
 | `kernal_explore` | 1 | `kernal_explore_data.h` (sprites and tables), `kernal_explore_map.h` (the map) |
 | `kernal_encounter` | 2 | none yet |
-| free | 3 | |
+| `kernal_announce` | 3 | `kernal_announce_data.h` (words, colors, letters), `kernal_announce_pictures.h` (the pictures) |
 
 ## kernal_title
 
@@ -60,11 +60,11 @@ The title screen. Uses 103 bytes for variables and 4 for the stack, 21 are free.
 | $86 | 1 | `ShellsTens` | Left digit next to SHELLS, 0-9 |
 | $87 | 1 | `ShellsOnes` | Right digit next to SHELLS, 0-9 |
 | $88 | 1 | `PlayerLook` | 2 left, 3 right, picks the sprite. Up and down leave it as it is |
-| $89 | 1 | `Gear` | What the player owns, one bit each. Bit 0 = tracker, bits 1 to 7 are free |
+| $89 | 1 | `Gear` | What the player owns, one bit each. Bit 0 = tracker, bit 1 = submersible, bits 2 to 7 are free |
 
 ## kernal_explore
 
-A map of 60 by 21 blocks, seen from above, 168 lines tall. Under it are a gap, a red line and free space, 24 lines together. The last 5 of them hold SHELLS and 2 digits, drawn with both players. A pulse, drawn with the ball, crosses the red line and beeps in the middle. The red line and the pulse only show when the player owns the tracker, bit 0 of `Gear`. It tracks a hidden target, placed on a random open spot when the screen loads: the nearer the player, the faster it goes and the more often it comes. The ranges and speeds are in `shark_constants.h`. The screen shows 40 blocks at a time and pans 2 blocks at a time.
+A map of 60 by 21 blocks, seen from above, 168 lines tall. Under it are a gap, a red line and free space, 24 lines together. The last 5 of them hold SHELLS and 2 digits, drawn with both players. A pulse, drawn with the ball, crosses the red line and beeps in the middle. The red line and the pulse only show when the player owns the tracker, bit 0 of `Gear`. It tracks a hidden target, placed on a random open spot when the screen loads: the nearer the player, the faster it goes and the more often it comes. The ranges and speeds are in `shark_constants.h`. The screen shows 40 blocks at a time and pans 2 blocks at a time. One shop from the list `Shops` in `kernal_explore_data.h` is open: the first one with gear the player does not own. Pressing the button right next to it buys the gear for its price, taken from `ShellsTens` and `ShellsOnes`. With too few shells `kernal_announce` says how many are missing. It is drawn with player 1, and is gone while the hunter is out.
 
 Edit the map in `kernal_explore_map.h` and the four player sprites in `kernal_explore_data.h`. The colors, speed, starting spot and panning are under `kernal_explore` in `shark_constants.h`. Keep the starting spot clear of walls.
 
@@ -72,58 +72,62 @@ After a random time it goes to `kernal_encounter`, on the first frame where the 
 
 When the player has been in the closest range for `CONS_EXPLORE_HUNTER_WAIT` seconds without a break, the hunter comes from the edge of the screen behind the player and goes straight for it, over walls. The switch to `kernal_encounter` comes when they touch. Before every switch the map stands still for `CONS_EXPLORE_FREEZE_SECONDS` seconds. The hunter is player 1, which also draws half of SHELLS further down. Its four sprites are in `kernal_explore_data.h`. The game comes back through `kernal_explore_return`, which starts everything over except the kept variables.
 
-Uses 96 bytes for variables, 10 of them the kept ones above, and 6 for the stack, 26 are free.
+Uses 100 bytes for variables, 10 of them the kept ones above, and 6 for the stack, 22 are free.
 
 | Address | Bytes | Variable | Use |
 |---|---|---|---|
-| $8A | 1 | `PlayerHeld` | Joystick directions held on the last frame |
-| $8B | 1 | `PlayerTimer` | Frames until the next step |
-| $8C | 1 | `TryX` | Where the player wants to go |
-| $8D | 1 | `TryY` | Where the player wants to go |
-| $8E | 1 | `ChecksLeft` | Points still to compare with the map |
-| $8F | 1 | `ColumnBit` | Bit of the map byte to look at |
-| $90 | 1 | `NextGraphic` | Next line of the player. Holds X while the map is being read |
-| $91-$92 | 2 | `SpritePointer` | Sprite for the direction, moved to the player's height |
-| $93-$94 | 2 | `MaskPointer` | Hides the lines above and below the player |
-| $95-$96 | 2 | `LeftPF0` | Map column for the left PF0. Also used to look for walls |
-| $97-$98 | 2 | `LeftPF1` | Map column for the left PF1 |
-| $99-$9A | 2 | `LeftPF2` | Map column for the left PF2 |
-| $9B-$9C | 2 | `RightPF0` | Map column for the right PF0 |
-| $9D-$9E | 2 | `RightPF1` | Map column for the right PF1 |
-| $9F-$A0 | 2 | `RightPF2` | Map column for the right PF2 |
-| $A1 | 1 | `PulseTimer` | Frames since the last pulse started |
-| $A2 | 1 | `PulseX` | Pixel the pulse is at, 0-159 |
-| $A3 | 1 | `PulseReach` | Lines the pulse reaches from the red line plus 1, 0 = no pulse |
-| $A4 | 1 | `PulseSpeed` | Row of the speed table, 0-5. Set from the distance to the target |
-| $A5 | 1 | `PulsePath` | How far across the pulse is, 0-59, 60 or more = done |
-| $A6 | 1 | `PulseFraction` | 1/256 parts of `PulsePath` |
-| $A7 | 1 | `BeepTimer` | Frames of beep left |
-| $A8 | 1 | `TargetX` | Left edge of the target in pixels from the left of the map, 0-232 |
-| $A9 | 1 | `TargetY` | Top edge of the target in steps of 2 lines, 255 = not picked yet |
-| $AA | 1 | `TargetDistance` | From the player to the target in pixels, 255 = that far or more |
-| $AB-$AF | 5 | `ShellsRow` | Both digits put together, 5 rows. Built again on each frame |
-| $B0 | 1 | `WaterTimer` | Frames until the next band of water changes |
-| $B1-$C5 | 21 | `OceanColor` | Background color behind each map row |
-| $C6 | 1 | `ExploreSeconds` | Seconds until `kernal_encounter`, 0 = go there at the next move |
-| $C7 | 1 | `ExploreFrames` | Frames left of this second |
-| $C8 | 1 | `PlayerMoved` | Not 0 when the player or the view moved on this frame |
-| $C9 | 1 | `HunterSeconds` | Seconds in the closest range until the hunter comes, 0 = it is out |
-| $CA | 1 | `HunterFrames` | Frames left of this second |
-| $CB | 1 | `HunterX` | Left edge of the hunter on the screen in pixels, 0-152 |
-| $CC | 1 | `HunterY` | Top edge of the hunter in steps of 2 lines, 84 = below the map, out of sight |
-| $CD | 1 | `HunterDirection` | 0 up, 1 down, 2 left, 3 right, picks its sprite |
-| $CE-$CF | 2 | `HunterPointer` | Sprite for the direction, moved to the hunter's height |
-| $D0-$D1 | 2 | `HunterMask` | Hides the lines above and below the hunter |
-| $D2 | 1 | `DrawRow` | Map row being drawn |
-| $D3 | 1 | `DrawStep` | Step from the top being drawn, 2 lines each |
-| $D4-$D9 | 6 | `RowPF` | The 6 playfield bytes of that row, left to right |
-| $DA | 1 | `FreezeSeconds` | Seconds until the encounter with everything standing still, 0 = not frozen |
-| $DB | 1 | `FreezeFrames` | Frames left of this second |
-| $DC | 1 | `PlayerShowY` | Where the player is drawn: `PlayerY`, or 1 step higher while the boat bobs up |
-| $DD | 1 | `BobTimer` | Frames until it bobs the other way |
-| $DE | 1 | `BobUp` | 1 = up, 0 = down |
-| $DF | 1 | `LineColor` | Color of the red line. Without the tracker it is the color of the space below |
-| $E0-$F9 | 26 | free | |
+| $8A | 1 | `ShopAnnounce` | What to announce about the shop, 0 = nothing. `kernal_announce` reads it as `AnnounceNew` |
+| $8B | 1 | `ShopShortTens` | Shells left after buying. Below 0 when the player is short. `kernal_announce` reads it as `AnnounceShortTens` |
+| $8C | 1 | `ShopShortOnes` | The ones of it, 0-9. Read as `AnnounceShortOnes` |
+| $8D | 1 | `FireHistory` | The fire button, bit 0 = now, bit 1 = the frame before, 0 = pressed |
+| $8E | 1 | `PlayerHeld` | Joystick directions held on the last frame |
+| $8F | 1 | `PlayerTimer` | Frames until the next step |
+| $90 | 1 | `TryX` | Where the player wants to go |
+| $91 | 1 | `TryY` | Where the player wants to go |
+| $92 | 1 | `ChecksLeft` | Points still to compare with the map |
+| $93 | 1 | `ColumnBit` | Bit of the map byte to look at |
+| $94 | 1 | `NextGraphic` | Next line of the player. Holds X while the map is being read |
+| $95-$96 | 2 | `SpritePointer` | Sprite for the direction, moved to the player's height |
+| $97-$98 | 2 | `MaskPointer` | Hides the lines above and below the player |
+| $99-$9A | 2 | `LeftPF0` | Map column for the left PF0. Also used to look for walls |
+| $9B-$9C | 2 | `LeftPF1` | Map column for the left PF1 |
+| $9D-$9E | 2 | `LeftPF2` | Map column for the left PF2 |
+| $9F-$A0 | 2 | `RightPF0` | Map column for the right PF0 |
+| $A1-$A2 | 2 | `RightPF1` | Map column for the right PF1 |
+| $A3-$A4 | 2 | `RightPF2` | Map column for the right PF2 |
+| $A5 | 1 | `PulseTimer` | Frames since the last pulse started |
+| $A6 | 1 | `PulseX` | Pixel the pulse is at, 0-159 |
+| $A7 | 1 | `PulseReach` | Lines the pulse reaches from the red line plus 1, 0 = no pulse |
+| $A8 | 1 | `PulseSpeed` | Row of the speed table, 0-5. Set from the distance to the target |
+| $A9 | 1 | `PulsePath` | How far across the pulse is, 0-59, 60 or more = done |
+| $AA | 1 | `PulseFraction` | 1/256 parts of `PulsePath` |
+| $AB | 1 | `BeepTimer` | Frames of beep left |
+| $AC | 1 | `TargetX` | Left edge of the target in pixels from the left of the map, 0-232 |
+| $AD | 1 | `TargetY` | Top edge of the target in steps of 2 lines, 255 = not picked yet |
+| $AE | 1 | `TargetDistance` | From the player to the target in pixels, 255 = that far or more |
+| $AF-$B3 | 5 | `ShellsRow` | Both digits put together, 5 rows. Built again on each frame |
+| $B4 | 1 | `WaterTimer` | Frames until the next band of water changes |
+| $B5-$C9 | 21 | `OceanColor` | Background color behind each map row |
+| $CA | 1 | `ExploreSeconds` | Seconds until `kernal_encounter`, 0 = go there at the next move |
+| $CB | 1 | `ExploreFrames` | Frames left of this second |
+| $CC | 1 | `PlayerMoved` | Not 0 when the player or the view moved on this frame |
+| $CD | 1 | `HunterSeconds` | Seconds in the closest range until the hunter comes, 0 = it is out |
+| $CE | 1 | `HunterFrames` | Frames left of this second |
+| $CF | 1 | `HunterX` | Left edge of the hunter on the screen in pixels, 0-152. The open shop uses this and the next 2 until the hunter comes |
+| $D0 | 1 | `HunterY` | Top edge of the hunter in steps of 2 lines, 84 = below the map, out of sight |
+| $D1 | 1 | `HunterDirection` | 0 up, 1 down, 2 left, 3 right, picks its sprite, 4 = it is the shop |
+| $D2-$D3 | 2 | `HunterPointer` | Sprite for the direction, moved to the hunter's height |
+| $D4-$D5 | 2 | `HunterMask` | Hides the lines above and below the hunter |
+| $D6 | 1 | `DrawRow` | Map row being drawn |
+| $D7 | 1 | `DrawStep` | Step from the top being drawn, 2 lines each |
+| $D8-$DD | 6 | `RowPF` | The 6 playfield bytes of that row, left to right |
+| $DE | 1 | `FreezeSeconds` | Seconds until the encounter with everything standing still, 0 = not frozen |
+| $DF | 1 | `FreezeFrames` | Frames left of this second |
+| $E0 | 1 | `PlayerShowY` | Where the player is drawn: `PlayerY`, or 1 step higher while the boat bobs up |
+| $E1 | 1 | `BobTimer` | Frames until it bobs the other way |
+| $E2 | 1 | `BobUp` | 1 = up, 0 = down |
+| $E3 | 1 | `LineColor` | Color of the red line. Without the tracker it is the color of the space below |
+| $E4-$F9 | 22 | free | |
 | $FA-$FF | 6 | stack | Three return addresses, for `kernal_explore_read_joystick`, `kernal_explore_check_walls` and `kernal_explore_read_map` |
 
 ## kernal_encounter
@@ -138,3 +142,32 @@ Uses 12 bytes for variables, 10 of them the kept ones above, and 2 for the stack
 | $8B | 1 | `EncounterFrames` | Frames left of this second |
 | $8C-$FD | 114 | free | |
 | $FE-$FF | 2 | stack | One return address, for `kernal_encounter_count_down` |
+
+## kernal_announce
+
+Shows one announcement for 10 seconds, a picture and 2 lines of text, and goes back to the map, or earlier when the fire button is pressed. Any gameplay kernal can use it: put a `CONS_ANNOUNCE_` number in `AnnounceNew` and 0 in `AnnounceShortTens`, and jump to `CONS_SWITCH_TO_ANNOUNCE`. How to add one is under `kernal_announce` in `shark_constants.h`.
+
+Uses 87 bytes for variables, 10 of them the kept ones above, and 4 for the stack, 37 are free.
+
+| Address | Bytes | Variable | Use |
+|---|---|---|---|
+| $8A | 1 | `AnnounceNew` | Which announcement to show, from 1. The kernal before sets it |
+| $8B | 1 | `AnnounceShortTens` | 0 or more = a normal announcement, below 0 = the player is short of shells. The kernal before sets it. Then a letter of the number |
+| $8C | 1 | `AnnounceShortOnes` | The ones of it, and then a letter of the number |
+| $8D | 1 | `AnnounceFire` | The fire button, bit 0 = now, bit 1 = the frame before, 0 = pressed |
+| $8E | 1 | `AnnounceSeconds` | Seconds until the game goes back to the map |
+| $8F | 1 | `AnnounceFrames` | Frames left of this second |
+| $90-$91 | 2 | `TextPointer` | The letters to turn into graphics |
+| $92 | 1 | `TextIndex` | The letter after this pair |
+| $93 | 1 | `TextEnd` | The letter after the last |
+| $94 | 1 | `TextLeft` | Row in `Font` of the left letter of a pair |
+| $95 | 1 | `TextRight` | Row in `Font` of the right letter |
+| $96 | 1 | `TextRowsLeft` | Rows of the pair left to do |
+| $97 | 1 | `TextLine` | Lines left to draw |
+| $98 | 1 | `PictureRow` | Picture row being drawn |
+| $99 | 1 | `PictureEnd` | The row after the last |
+| $9A | 1 | `TextSpare` | Holds a byte for a moment |
+| $9B-$B8 | 30 | `TextFirst` | Graphics of the 1st line of text, 6 columns of 5 rows |
+| $B9-$D6 | 30 | `TextSecond` | Graphics of the 2nd line |
+| $D7-$FB | 37 | free | |
+| $FC-$FF | 4 | stack | Two return addresses, for `kernal_announce_build_text` and `kernal_announce_find_letter` |
