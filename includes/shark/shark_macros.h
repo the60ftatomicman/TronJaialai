@@ -158,10 +158,10 @@ MapRowCount SET MapRowCount+1
 ; PULSE_STEP
 ; Checks a row of the speed table and sets PulseStep to how far the pulse
 ; goes in 1 frame, in 1/256 places, rounded up. No code.
-; usage: PULSE_STEP frames
+; usage: PULSE_STEP frames to cross, frames from one pulse to the next
     MAC PULSE_STEP
-    if {1} < CONS_EXPLORE_PULSE_FASTEST || {1} > CONS_EXPLORE_PULSE_SLOWEST || {1} >= CONS_EXPLORE_PULSE_EVERY
-        echo "SHARK ERROR: CONS_EXPLORE_PULSE_FRAMES_0 to _5 must be 2 to 120, and less than CONS_EXPLORE_PULSE_EVERY"
+    if {1} < CONS_EXPLORE_PULSE_FASTEST || {1} > CONS_EXPLORE_PULSE_SLOWEST || {1} >= {2} || {2} > CONS_EXPLORE_PULSE_LIMIT
+        echo "SHARK ERROR: CONS_EXPLORE_PULSE_FRAMES_0 to _5 must be 2 to 120, and less than CONS_EXPLORE_PULSE_EVERY_0 to _5, which must be 255 or less"
         err
     endif
 PulseStep SET (CONS_EXPLORE_PULSE_PATH*CONS_EXPLORE_PULSE_ONE+{1}-1)/{1}

@@ -40,6 +40,78 @@ Player_Right
     .byte %11111111
     .byte %11111111
 ;;;;;;;;;;;;;;;;;;;;;;;
+; THE LABEL, SHELLS in 3 parts of 8 pixels, 5 rows from top to bottom
+Label_0
+    .byte %11101010
+    .byte %10001010
+    .byte %11101110
+    .byte %00101010
+    .byte %11101010
+Label_1
+    .byte %11101001
+    .byte %10001001
+    .byte %11001001
+    .byte %10001001
+    .byte %11101101
+Label_2
+    .byte %00111000
+    .byte %00100000
+    .byte %00111000
+    .byte %00001000
+    .byte %10111000
+; Its digits, 0 to 9, 3 pixels wide. Each row has the digit twice.
+Digits
+    .byte %01110111  ; 0
+    .byte %01010101
+    .byte %01010101
+    .byte %01010101
+    .byte %01110111
+    .byte %00100010  ; 1
+    .byte %01100110
+    .byte %00100010
+    .byte %00100010
+    .byte %01110111
+    .byte %01110111  ; 2
+    .byte %00010001
+    .byte %01110111
+    .byte %01000100
+    .byte %01110111
+    .byte %01110111  ; 3
+    .byte %00010001
+    .byte %00110011
+    .byte %00010001
+    .byte %01110111
+    .byte %01010101  ; 4
+    .byte %01010101
+    .byte %01110111
+    .byte %00010001
+    .byte %00010001
+    .byte %01110111  ; 5
+    .byte %01000100
+    .byte %01110111
+    .byte %00010001
+    .byte %01110111
+    .byte %01110111  ; 6
+    .byte %01000100
+    .byte %01110111
+    .byte %01010101
+    .byte %01110111
+    .byte %01110111  ; 7
+    .byte %00010001
+    .byte %00010001
+    .byte %00100010
+    .byte %00100010
+    .byte %01110111  ; 8
+    .byte %01010101
+    .byte %01110111
+    .byte %01010101
+    .byte %01110111
+    .byte %01110111  ; 9
+    .byte %01010101
+    .byte %01110111
+    .byte %00010001
+    .byte %01110111
+;;;;;;;;;;;;;;;;;;;;;;;
 ; The tables below make the kernal work. No need to change them.
 ;;;;;;;;;;;;;;;;;;;;;;;
 ; Directions in the order up, down, left, right
@@ -91,31 +163,50 @@ PulseFrame SET PulseFrame+1
 ; frames to change are CONS_EXPLORE_PULSE_FRAMES_0 to _5 in
 ; shark_constants.h.
 PulseStep_Low
-    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_0
+    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_0, CONS_EXPLORE_PULSE_EVERY_0
     .byte <PulseStep
-    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_1
+    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_1, CONS_EXPLORE_PULSE_EVERY_1
     .byte <PulseStep
-    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_2
+    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_2, CONS_EXPLORE_PULSE_EVERY_2
     .byte <PulseStep
-    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_3
+    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_3, CONS_EXPLORE_PULSE_EVERY_3
     .byte <PulseStep
-    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_4
+    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_4, CONS_EXPLORE_PULSE_EVERY_4
     .byte <PulseStep
-    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_5
+    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_5, CONS_EXPLORE_PULSE_EVERY_5
     .byte <PulseStep
 PulseStep_High
-    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_0
+    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_0, CONS_EXPLORE_PULSE_EVERY_0
     .byte >PulseStep
-    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_1
+    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_1, CONS_EXPLORE_PULSE_EVERY_1
     .byte >PulseStep
-    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_2
+    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_2, CONS_EXPLORE_PULSE_EVERY_2
     .byte >PulseStep
-    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_3
+    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_3, CONS_EXPLORE_PULSE_EVERY_3
     .byte >PulseStep
-    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_4
+    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_4, CONS_EXPLORE_PULSE_EVERY_4
     .byte >PulseStep
-    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_5
+    PULSE_STEP CONS_EXPLORE_PULSE_FRAMES_5, CONS_EXPLORE_PULSE_EVERY_5
     .byte >PulseStep
+PulseEvery                  ; frames from one pulse to the next
+    .byte CONS_EXPLORE_PULSE_EVERY_0
+    .byte CONS_EXPLORE_PULSE_EVERY_1
+    .byte CONS_EXPLORE_PULSE_EVERY_2
+    .byte CONS_EXPLORE_PULSE_EVERY_3
+    .byte CONS_EXPLORE_PULSE_EVERY_4
+    .byte CONS_EXPLORE_PULSE_EVERY_5
+TrackerRange                ; farthest distance for each speed
+    .byte CONS_EXPLORE_FARTHEST
+    .byte CONS_EXPLORE_RANGE_1
+    .byte CONS_EXPLORE_RANGE_2
+    .byte CONS_EXPLORE_RANGE_3
+    .byte CONS_EXPLORE_RANGE_4
+    .byte CONS_EXPLORE_RANGE_5
+; The 4 blocks of the map a target covers
+TargetBlockX
+    .byte 0, 1, 0, 1
+TargetBlockY
+    .byte 0, 0, 1, 1
 ; Where each column of map bytes starts
 MapColumns_Low
 MapTable SET 0

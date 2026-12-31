@@ -48,11 +48,11 @@ The title screen. Uses 103 bytes for variables and 4 for the stack, 21 are free.
 
 ## kernal_explore
 
-A map of 60 by 21 blocks, seen from above, 168 lines tall. Under it are a gap, a red line and free space, 24 lines together. Every 4 seconds a pulse, drawn with player 1, crosses the red line and beeps in the middle. `PulseSpeed` picks how fast, from the speed table in `shark_constants.h`. The screen shows 40 blocks at a time and pans 2 blocks at a time.
+A map of 60 by 21 blocks, seen from above, 168 lines tall. Under it are a gap, a red line and free space, 24 lines together. The last 5 of them hold SHELLS and 2 digits, drawn with both players. A pulse, drawn with the ball, crosses the red line and beeps in the middle. It tracks a hidden target, placed on a random open spot when the screen loads: the nearer the player, the faster it goes and the more often it comes. The ranges and speeds are in `shark_constants.h`. The screen shows 40 blocks at a time and pans 2 blocks at a time.
 
 Edit the map in `kernal_explore_map.h` and the four player sprites in `kernal_explore_data.h`. The colors, speed, starting spot and panning are under `kernal_explore` in `shark_constants.h`. Keep the starting spot clear of walls.
 
-Uses 34 bytes for variables and 6 for the stack, 88 are free.
+Uses 46 bytes for variables and 6 for the stack, 76 are free.
 
 | Address | Bytes | Variable | Use |
 |---|---|---|---|
@@ -78,9 +78,16 @@ Uses 34 bytes for variables and 6 for the stack, 88 are free.
 | $9B | 1 | `PulseTimer` | Frames since the last pulse started |
 | $9C | 1 | `PulseX` | Pixel the pulse is at, 0-159 |
 | $9D | 1 | `PulseReach` | Lines the pulse reaches from the red line plus 1, 0 = no pulse |
-| $9E | 1 | `PulseSpeed` | Row of the speed table, 0-5. Safe to change at any time |
+| $9E | 1 | `PulseSpeed` | Row of the speed table, 0-5. Set from the distance to the target |
 | $9F | 1 | `PulsePath` | How far across the pulse is, 0-59, 60 or more = done |
 | $A0 | 1 | `PulseFraction` | 1/256 parts of `PulsePath` |
 | $A1 | 1 | `BeepTimer` | Frames of beep left |
-| $A2-$F9 | 88 | free | |
+| $A2-$A3 | 2 | `RandomLow`, `RandomHigh` | Random number, started from the title's counters |
+| $A4 | 1 | `TargetX` | Left edge of the target in pixels from the left of the map, 0-232 |
+| $A5 | 1 | `TargetY` | Top edge of the target in steps of 2 lines, 255 = not picked yet |
+| $A6 | 1 | `TargetDistance` | From the player to the target in pixels, 255 = that far or more |
+| $A7 | 1 | `ShellsTens` | Left digit next to SHELLS, 0-9 |
+| $A8 | 1 | `ShellsOnes` | Right digit next to SHELLS, 0-9 |
+| $A9-$AD | 5 | `ShellsRow` | Both digits put together, 5 rows. Built again on each frame |
+| $AE-$F9 | 76 | free | |
 | $FA-$FF | 6 | stack | Three return addresses, for `kernal_explore_read_joystick`, `kernal_explore_check_walls` and `kernal_explore_read_map` |

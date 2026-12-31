@@ -221,14 +221,23 @@ CONS_BOTTOM_LINES_MIN       EQU 1
 CONS_EXPLORE_BG             EQU $80  ; dark blue
 CONS_EXPLORE_PF             EQU CONS_COLOR_GREEN
 CONS_EXPLORE_PLAYER         EQU CONS_COLOR_WHITE
-CONS_EXPLORE_LINE_GAP       EQU 10   ; lines between the water and the red line, 0 to 21, higher moves the line down
+CONS_EXPLORE_LINE_GAP       EQU 10   ; lines between the water and the red line, 0 to 15, higher moves the line down
 CONS_EXPLORE_GAP            EQU CONS_COLOR_BLACK  ; color of that gap
 CONS_EXPLORE_LINE           EQU CONS_COLOR_RED    ; the line under the map
 CONS_EXPLORE_LINE_LINES     EQU 3    ; and how many lines tall it is
 CONS_EXPLORE_BELOW          EQU CONS_COLOR_BLACK  ; the space under that line
 CONS_EXPLORE_PULSE          EQU CONS_EXPLORE_LINE ; color of the pulse that crosses the red line
-CONS_EXPLORE_PULSE_EVERY    EQU 240  ; frames from one pulse to the next, 60 = 1 second, up to 255
-CONS_EXPLORE_PULSE_SPEED    EQU 0    ; speed it starts with, 0 to 5, from this table. The game can change PulseSpeed
+CONS_EXPLORE_LABEL          EQU CONS_COLOR_WHITE ; SHELLS and its digits
+CONS_EXPLORE_SHELLS_TENS    EQU 0    ; the 2 digits at the start, 0 to 9 each. The game can change
+CONS_EXPLORE_SHELLS_ONES    EQU 0    ; ShellsTens and ShellsOnes at any time
+; Tracker ranges: the pulse gets this speed when the target is this near
+; or nearer, in pixels. 4 is one block of the map, sideways or up and
+; down. Keep them in order, farthest first. Speed 0 is for farther away.
+CONS_EXPLORE_RANGE_1        EQU 120
+CONS_EXPLORE_RANGE_2        EQU 80
+CONS_EXPLORE_RANGE_3        EQU 50
+CONS_EXPLORE_RANGE_4        EQU 28
+CONS_EXPLORE_RANGE_5        EQU 12
 ; The speed table: frames it takes to cross the screen, 2 to 120
 CONS_EXPLORE_PULSE_FRAMES_0 EQU 60   ; 1 second
 CONS_EXPLORE_PULSE_FRAMES_1 EQU 30   ; 1/2 second
@@ -236,6 +245,13 @@ CONS_EXPLORE_PULSE_FRAMES_2 EQU 20   ; 1/3 second
 CONS_EXPLORE_PULSE_FRAMES_3 EQU 15   ; 1/4 second
 CONS_EXPLORE_PULSE_FRAMES_4 EQU 10   ; 1/6 second
 CONS_EXPLORE_PULSE_FRAMES_5 EQU 2    ; the fastest, it only flashes
+; And frames from one beep to the next at each speed, 60 = 1 second, up to 255
+CONS_EXPLORE_PULSE_EVERY_0  EQU 240
+CONS_EXPLORE_PULSE_EVERY_1  EQU 150
+CONS_EXPLORE_PULSE_EVERY_2  EQU 100
+CONS_EXPLORE_PULSE_EVERY_3  EQU 60
+CONS_EXPLORE_PULSE_EVERY_4  EQU 36
+CONS_EXPLORE_PULSE_EVERY_5  EQU 18
 CONS_EXPLORE_PULSE_TALLEST  EQU 21   ; lines it reaches above and below the red line in the middle,
                                      ; or less when the gap or the space below has no room for that
 CONS_EXPLORE_SPEED          EQU 1    ; frames per step while the joystick is held, higher is slower
@@ -266,9 +282,20 @@ CONS_EXPLORE_NO_LINES       EQU 0
 CONS_EXPLORE_LINE_FULL      EQU %11111111
 CONS_EXPLORE_ON_LINE        EQU 0    ; lines from the red line
 CONS_EXPLORE_UNDER_LINE     EQU 1
-CONS_EXPLORE_BELOW_END      EQU CONS_EXPLORE_BELOW_LINES+1
+; ---- LABEL, on the last lines of the screen
+CONS_EXPLORE_LABEL_ROWS     EQU 5
+CONS_EXPLORE_LABEL_TOP      EQU 0
+CONS_EXPLORE_LABEL_LINE     EQU CONS_EXPLORE_BELOW_LINES-CONS_EXPLORE_LABEL_ROWS+1 ; from the red line to its top row
+CONS_EXPLORE_LABEL_ROOM     EQU CONS_EXPLORE_LABEL_ROWS+1 ; and 1 line to get ready
+CONS_EXPLORE_LABEL_X_P1     EQU 23   ; player 0 is 8 to the left of this
+CONS_EXPLORE_LABEL_SPRITE   EQU 1
+CONS_EXPLORE_LABEL_COPIES   EQU %00000001 ; 2 copies, 16 pixels apart
+CONS_EXPLORE_PLAYER_COPIES  EQU %00000000 ; 1 copy
+CONS_EXPLORE_LABEL_DELAY    EQU 3
+CONS_EXPLORE_DIGIT_LEFT     EQU %11110000
+CONS_EXPLORE_DIGIT_RIGHT    EQU %00001111
 ; ---- PULSE
-CONS_EXPLORE_PULSE_SHOW     EQU %10000000 ; 1 pixel wide
+CONS_EXPLORE_PULSE_SHOW     EQU %00000010 ; for ENABL
 CONS_EXPLORE_PULSE_HIDE     EQU %00000000
 CONS_EXPLORE_PULSE_NONE     EQU 0
 CONS_EXPLORE_PULSE_START    EQU 0
@@ -280,11 +307,26 @@ CONS_EXPLORE_PULSE_HEAD_START EQU 60 ; frames taken off the wait for the 1st pul
 CONS_EXPLORE_PULSE_ONE      EQU 256  ; parts in 1 place on the path
 CONS_EXPLORE_PULSE_FASTEST  EQU 2    ; frames
 CONS_EXPLORE_PULSE_SLOWEST  EQU 120
-CONS_EXPLORE_PULSE_SPEEDS   EQU 6    ; rows in the speed table
+CONS_EXPLORE_PULSE_LAST_SPEED EQU 5
+CONS_EXPLORE_PULSE_FIRST_SPEED EQU 0 ; until there is a target
 CONS_EXPLORE_BEEP_OFF       EQU 0
+; ---- TRACKER
+CONS_EXPLORE_FARTHEST       EQU 255
+CONS_EXPLORE_FLIP_SIGN      EQU %11111111
+CONS_EXPLORE_FLIP_SIGN_ADD  EQU 1
+CONS_EXPLORE_TARGET_NONE    EQU 255
+CONS_EXPLORE_TARGET_COLUMNS EQU 59   ; it is 2 blocks wide, on a map of 60
+CONS_EXPLORE_TARGET_ROWS    EQU CONS_MAP_ROWS-1
+CONS_EXPLORE_TARGET_COLUMN_BITS EQU %00111111
+CONS_EXPLORE_TARGET_ROW_BITS EQU %00011111
+CONS_EXPLORE_TARGET_LAST_BLOCK EQU 3
+CONS_EXPLORE_RANDOM_NOT_0   EQU %00000001 ; it would stay 0 forever
+CONS_EXPLORE_RANDOM_TAPS    EQU $B4  ; goes through all 65535 numbers
+CONS_EXPLORE_RANDOM_TURNS   EQU 8
 CONS_EXPLORE_PULSE_LIMIT    EQU 255
 CONS_EXPLORE_PLAYER_SPRITE  EQU 0
-CONS_EXPLORE_PULSE_SPRITE   EQU 1
+CONS_EXPLORE_PULSE_SPRITE   EQU 4    ; the ball
+CONS_EXPLORE_BALL_SHIFT     EQU 1    ; it lands this much to the left
     if CONS_EXPLORE_LINE_GAP < CONS_EXPLORE_BELOW_LINES
 CONS_EXPLORE_PULSE_ROOM     EQU CONS_EXPLORE_LINE_GAP
     else
@@ -380,15 +422,15 @@ CONS_EXPLORE_HPOS_FINE_FLIP EQU 7
         echo "SHARK ERROR: CONS_EXPLORE_SPEED must be 1 to 31"
         err
     endif
-    if CONS_EXPLORE_LINE_LINES <= CONS_EXPLORE_NO_LINES || CONS_EXPLORE_LINE_GAP+CONS_EXPLORE_LINE_LINES > CONS_ONSCREEN_LINES-CONS_EXPLORE_MAP_LINES
-        echo "SHARK ERROR: CONS_EXPLORE_LINE_GAP plus CONS_EXPLORE_LINE_LINES must be 24 or less"
+    if CONS_EXPLORE_LINE_LINES <= CONS_EXPLORE_NO_LINES || CONS_EXPLORE_LINE_GAP+CONS_EXPLORE_LINE_LINES > CONS_ONSCREEN_LINES-CONS_EXPLORE_MAP_LINES-CONS_EXPLORE_LABEL_ROOM
+        echo "SHARK ERROR: CONS_EXPLORE_LINE_GAP plus CONS_EXPLORE_LINE_LINES must be 18 or less"
         err
     endif
-    if CONS_EXPLORE_PULSE_EVERY > CONS_EXPLORE_PULSE_LIMIT || CONS_EXPLORE_PULSE_EVERY <= CONS_EXPLORE_PULSE_HEAD_START
-        echo "SHARK ERROR: CONS_EXPLORE_PULSE_EVERY must be 61 to 255"
+    if CONS_EXPLORE_RANGE_1 >= CONS_EXPLORE_FARTHEST || CONS_EXPLORE_RANGE_2 >= CONS_EXPLORE_RANGE_1 || CONS_EXPLORE_RANGE_3 >= CONS_EXPLORE_RANGE_2 || CONS_EXPLORE_RANGE_4 >= CONS_EXPLORE_RANGE_3 || CONS_EXPLORE_RANGE_5 >= CONS_EXPLORE_RANGE_4
+        echo "SHARK ERROR: CONS_EXPLORE_RANGE_1 to _5 must each be smaller than the one before, and at most 254"
         err
     endif
-    if CONS_EXPLORE_PULSE_SPEED >= CONS_EXPLORE_PULSE_SPEEDS
-        echo "SHARK ERROR: CONS_EXPLORE_PULSE_SPEED must be 0 to 5"
+    if CONS_EXPLORE_SHELLS_TENS > 9 || CONS_EXPLORE_SHELLS_ONES > 9
+        echo "SHARK ERROR: CONS_EXPLORE_SHELLS_TENS and CONS_EXPLORE_SHELLS_ONES must be 0 to 9"
         err
     endif
