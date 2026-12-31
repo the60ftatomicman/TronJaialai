@@ -1,0 +1,386 @@
+--- Symbol List (sorted by symbol)
+CONS_AIM_DIVISOR         000f                  
+CONS_AIM_FIRST_PASSES    0004              (R )
+CONS_AIM_FLIP            00ff                  
+CONS_AIM_LATE_HMOVE      0080                  
+CONS_AIM_OFFSET          000b                  
+CONS_AIM_PASSES_BEFORE   0003                  
+CONS_AIM_WRAP_TARGET     00a3                  
+CONS_AIM_WRAP_X          009a                  
+CONS_BANK_ENCOUNTER_ORG  e000                  
+CONS_BANK_ENCOUNTER_START b000                  
+CONS_BANK_EXPLORE_ORG    d000                  
+CONS_BANK_EXPLORE_START  f000                  
+CONS_BANK_FREE_ORG       f000                  
+CONS_BANK_FREE_START     9000                  
+CONS_BANK_TITLE_ORG      c000                  
+CONS_BANK_TITLE_START    d000                  
+CONS_BEACH_FIRST_ROW     001c                  
+CONS_BEACH_LINES         001a              (R )
+CONS_BEACH_TOP_LINE      0019                  
+CONS_BIT_0               0001                  
+CONS_BIT_1               0002                  
+CONS_BIT_2               0004                  
+CONS_BIT_3               0008                  
+CONS_BIT_4               0010                  
+CONS_BIT_5               0020                  
+CONS_BIT_6               0040                  
+CONS_BIT_7               0080                  
+CONS_BOAT_CENTER_COPY    0010              (R )
+CONS_BOAT_FACE_LEFT      0000                  
+CONS_BOAT_FACE_RIGHT     0008                  
+CONS_BOAT_HALF_WIDTH     0008                  
+CONS_BOAT_HMOVE_DELAY    0036                  
+CONS_BOAT_LINES          000e              (R )
+CONS_BOAT_MAX_X          009f              (R )
+CONS_BOAT_MIN_X          0000                  
+CONS_BOAT_OTHER_PLAYER   0001                  
+CONS_BOAT_PAD            0002                  
+CONS_BOAT_PAD_FILL       0000                  
+CONS_BOAT_PAST_LEFT      00ff                  
+CONS_BOAT_REFLECT_CLEAR  0000                  
+CONS_BOAT_REFLECT_LINES  000e                  
+CONS_BOAT_REFLECT_SECOND 0001                  
+CONS_BOAT_RIPPLE_LAST_LINE 000f                  
+CONS_BOAT_RIPPLE_LINES   0010              (R )
+CONS_BOAT_SETUP          0000                  
+CONS_BOAT_SKY_ROWS       0007              (R )
+CONS_BOAT_SPEED          0002                  
+CONS_BOAT_START_FACING   0008                  
+CONS_BOAT_START_X        004e              (R )
+CONS_BOAT_SWAP_ROW_2     0008                  
+CONS_BOAT_SWAP_ROW_3     0007                  
+CONS_BOAT_TIMER_READY    0001                  
+CONS_BOAT_TOP_LINE       000d                  
+CONS_BOAT_TOP_ROW        0006                  
+CONS_BOAT_WRAP_WIDTH     00a0                  
+CONS_BOTTOM_LINES        0004                  
+CONS_BOTTOM_LINES_MIN    0001              (R )
+CONS_BRIGHTNESS_MASK     000f                  
+CONS_CAPTION_BG          0000 ????             
+CONS_CAPTION_LINES       0008              (R )
+CONS_COLOR_BLACK         0000 ????         (R )
+CONS_COLOR_GREEN         0000 ????         (R )
+CONS_COLOR_RED           0000 ????         (R )
+CONS_COLOR_WHITE         0000 ????         (R )
+CONS_DIRECTION_DOWN      0001                  
+CONS_DIRECTION_LEFT      0002              (R )
+CONS_DIRECTION_RIGHT     0003              (R )
+CONS_DIRECTION_UP        0000                  
+CONS_ENCOUNTER_BG        009c                  
+CONS_ENCOUNTER_LINES     0000 ????             
+CONS_ENCOUNTER_OFFSCREEN_LINES 0000 ????             
+CONS_ENCOUNTER_PRESCREEN_LINES 0000 ????             
+CONS_ENCOUNTER_RESET_SWITCH 0001                  
+CONS_ENCOUNTER_SECOND    003c                  
+CONS_ENCOUNTER_SECONDS   000a              (R )
+CONS_ENCOUNTER_SECONDS_LIMIT 00ff              (R )
+CONS_ENCOUNTER_SOUND_OFF 0000                  
+CONS_ENCOUNTER_VBLANK_OFF 0000                  
+CONS_ENCOUNTER_VBLANK_ON 0002                  
+CONS_EXPLORE_APART       0000                  
+CONS_EXPLORE_BALL_SHIFT  0001                  
+CONS_EXPLORE_BEEP_FRAMES 0006                  
+CONS_EXPLORE_BEEP_OFF    0000                  
+CONS_EXPLORE_BEEP_PITCH  0019                  
+CONS_EXPLORE_BEEP_TONE   0004                  
+CONS_EXPLORE_BEEP_VOLUME 0008                  
+CONS_EXPLORE_BELOW       0000 ????             
+CONS_EXPLORE_BELOW_LINES ffffff4b ????         (R )
+CONS_EXPLORE_BG          0080              (R )
+CONS_EXPLORE_BOB_DOWN    0000                  
+CONS_EXPLORE_BOB_FLIP    0001                  
+CONS_EXPLORE_BOB_FRAMES  001e              (R )
+CONS_EXPLORE_BOB_LIMIT   00ff              (R )
+CONS_EXPLORE_CHECKS      0003                  
+CONS_EXPLORE_CLEAR       0000                  
+CONS_EXPLORE_CRITICAL_NEVER 0006              (R )
+CONS_EXPLORE_CRITICAL_SPEED 0005              (R )
+CONS_EXPLORE_DIGIT_LEFT  00f0                  
+CONS_EXPLORE_DIGIT_RIGHT 000f                  
+CONS_EXPLORE_FARTHEST    00ff              (R )
+CONS_EXPLORE_FIRST_LOOK  0002              (R )
+CONS_EXPLORE_FIRST_STEP  0000                  
+CONS_EXPLORE_FLIP_SIGN   00ff                  
+CONS_EXPLORE_FLIP_SIGN_ADD 0001                  
+CONS_EXPLORE_FREEZE_LIMIT 00ff              (R )
+CONS_EXPLORE_FREEZE_SECOND 003c                  
+CONS_EXPLORE_FREEZE_SECONDS 0002              (R )
+CONS_EXPLORE_GAP         0000 ????             
+CONS_EXPLORE_HEIGHT_LIMIT 004e              (R )
+CONS_EXPLORE_HPOS_DIVISOR 000f                  
+CONS_EXPLORE_HPOS_FINE_FLIP 0007                  
+CONS_EXPLORE_HUNTER      0008                  
+CONS_EXPLORE_HUNTER_AWAY 0054                  
+CONS_EXPLORE_HUNTER_FASTEST 0004              (R )
+CONS_EXPLORE_HUNTER_LEFT 0000                  
+CONS_EXPLORE_HUNTER_LIMIT 00ff              (R )
+CONS_EXPLORE_HUNTER_RANGE 0005                  
+CONS_EXPLORE_HUNTER_RIGHT 0098                  
+CONS_EXPLORE_HUNTER_SECOND 003c                  
+CONS_EXPLORE_HUNTER_SPEED 0002              (R )
+CONS_EXPLORE_HUNTER_SPRITE 0001                  
+CONS_EXPLORE_HUNTER_TOP  0000                  
+CONS_EXPLORE_HUNTER_WAIT 0005              (R )
+CONS_EXPLORE_JOY_ALL     00f0                  
+CONS_EXPLORE_JOY_FLIP    00ff                  
+CONS_EXPLORE_LABEL       0000 ????             
+CONS_EXPLORE_LABEL_COPIES 0001                  
+CONS_EXPLORE_LABEL_DELAY 0003                  
+CONS_EXPLORE_LABEL_LINE  ffffff47 ????             
+CONS_EXPLORE_LABEL_ROOM  0006              (R )
+CONS_EXPLORE_LABEL_ROWS  0005              (R )
+CONS_EXPLORE_LABEL_SHIFT_P1 00e0                  
+CONS_EXPLORE_LABEL_TOP   0000                  
+CONS_EXPLORE_LAST_DIRECTION 0003                  
+CONS_EXPLORE_LINE        0000 ????         (R )
+CONS_EXPLORE_LINE_FULL   00ff                  
+CONS_EXPLORE_LINE_GAP    000a              (R )
+CONS_EXPLORE_LINE_LINES  0003              (R )
+CONS_EXPLORE_MAP_LINES   00a8              (R )
+CONS_EXPLORE_MOVED       0001                  
+CONS_EXPLORE_NO_CARRY    0000                  
+CONS_EXPLORE_NO_FREEZE   0000                  
+CONS_EXPLORE_NO_LINES    0000              (R )
+CONS_EXPLORE_NOT_MOVED   0000                  
+CONS_EXPLORE_OFFSCREEN_LINES 0000 ????             
+CONS_EXPLORE_ON_LINE     0000                  
+CONS_EXPLORE_PAN_LAST    000a              (R )
+CONS_EXPLORE_PAN_LEFT    0030              (R )
+CONS_EXPLORE_PAN_PIXELS  0008              (R )
+CONS_EXPLORE_PAN_RIGHT   0068              (R )
+CONS_EXPLORE_PAN_SPEED   0008              (R )
+CONS_EXPLORE_PAN_SPEED_LIMIT 00ff              (R )
+CONS_EXPLORE_PF          0000 ????             
+CONS_EXPLORE_PLAYER      0000 ????             
+CONS_EXPLORE_PLAYER_COPIES 0000                  
+CONS_EXPLORE_PLAYER_SPRITE 0000                  
+CONS_EXPLORE_PRESCREEN_LINES ffffffff ????             
+CONS_EXPLORE_PULSE       0000 ????             
+CONS_EXPLORE_PULSE_EVERY_0 00f0                  
+CONS_EXPLORE_PULSE_EVERY_1 0096                  
+CONS_EXPLORE_PULSE_EVERY_2 0064                  
+CONS_EXPLORE_PULSE_EVERY_3 003c                  
+CONS_EXPLORE_PULSE_EVERY_4 0024                  
+CONS_EXPLORE_PULSE_EVERY_5 0012                  
+CONS_EXPLORE_PULSE_FASTEST 0002                  
+CONS_EXPLORE_PULSE_FIRST_SPEED 0000                  
+CONS_EXPLORE_PULSE_FRAMES_0 003c                  
+CONS_EXPLORE_PULSE_FRAMES_1 001e                  
+CONS_EXPLORE_PULSE_FRAMES_2 0014                  
+CONS_EXPLORE_PULSE_FRAMES_3 000f                  
+CONS_EXPLORE_PULSE_FRAMES_4 000a                  
+CONS_EXPLORE_PULSE_FRAMES_5 0002                  
+CONS_EXPLORE_PULSE_HEAD_START 003c                  
+CONS_EXPLORE_PULSE_HIDE  0000                  
+CONS_EXPLORE_PULSE_LAST  003b              (R )
+CONS_EXPLORE_PULSE_LAST_SPEED 0005              (R )
+CONS_EXPLORE_PULSE_LIMIT 00ff                  
+CONS_EXPLORE_PULSE_MIDDLE 001d                  
+CONS_EXPLORE_PULSE_NONE  0000                  
+CONS_EXPLORE_PULSE_ONE   0100                  
+CONS_EXPLORE_PULSE_PATH  003c              (R )
+CONS_EXPLORE_PULSE_RIGHT 009f                  
+CONS_EXPLORE_PULSE_ROOM  0000 ????         (R )
+CONS_EXPLORE_PULSE_SHOW  0002                  
+CONS_EXPLORE_PULSE_SLOWEST 0078                  
+CONS_EXPLORE_PULSE_SPRITE 0004                  
+CONS_EXPLORE_PULSE_START 0000                  
+CONS_EXPLORE_PULSE_TALLEST 0015              (R )
+CONS_EXPLORE_RANDOM_NOT_0 0001                  
+CONS_EXPLORE_RANDOM_ONE_TURN 0001                  
+CONS_EXPLORE_RANDOM_TAPS 00b4                  
+CONS_EXPLORE_RANDOM_TURNS 0008                  
+CONS_EXPLORE_RANGE_1     0078              (R )
+CONS_EXPLORE_RANGE_2     0050              (R )
+CONS_EXPLORE_RANGE_3     0032              (R )
+CONS_EXPLORE_RANGE_4     001c              (R )
+CONS_EXPLORE_RANGE_5     000c              (R )
+CONS_EXPLORE_RESET_SWITCH 0001                  
+CONS_EXPLORE_ROW_BYTES   0006                  
+CONS_EXPLORE_ROW_LEFT_PF0 0000                  
+CONS_EXPLORE_ROW_LEFT_PF1 0001                  
+CONS_EXPLORE_ROW_LEFT_PF2 0002                  
+CONS_EXPLORE_ROW_RIGHT_PF0 0003                  
+CONS_EXPLORE_ROW_RIGHT_PF1 0004                  
+CONS_EXPLORE_ROW_RIGHT_PF2 0005                  
+CONS_EXPLORE_SCREEN_CLEAR 0000                  
+CONS_EXPLORE_SECOND      003c                  
+CONS_EXPLORE_SET_UP_LINES 00c8              (R )
+CONS_EXPLORE_SET_UP_REST ffffff38 ????             
+CONS_EXPLORE_SHELLS_ONES 0000              (R )
+CONS_EXPLORE_SHELLS_TENS 0000              (R )
+CONS_EXPLORE_SHOW_DELAY_1 0007                  
+CONS_EXPLORE_SHOW_DELAY_2 0005                  
+CONS_EXPLORE_SHOW_DELAY_3 0005                  
+CONS_EXPLORE_SPEED       0001              (R )
+CONS_EXPLORE_START_DIRECTION 0003              (R )
+CONS_EXPLORE_START_LOOK  0003                  
+CONS_EXPLORE_START_PAN   0000              (R )
+CONS_EXPLORE_START_X     004c              (R )
+CONS_EXPLORE_START_Y     002a              (R )
+CONS_EXPLORE_STEP_LINES  0002              (R )
+CONS_EXPLORE_STEPS       0054              (R )
+CONS_EXPLORE_TARGET_COLUMN_BITS 003f                  
+CONS_EXPLORE_TARGET_COLUMNS 003b                  
+CONS_EXPLORE_TARGET_LAST_BLOCK 0003                  
+CONS_EXPLORE_TARGET_NONE 00ff                  
+CONS_EXPLORE_TARGET_ROW_BITS 001f                  
+CONS_EXPLORE_TARGET_ROWS 0014                  
+CONS_EXPLORE_TIMER_READY 0001                  
+CONS_EXPLORE_TOGETHER    0001                  
+CONS_EXPLORE_UNDER_LINE  0001                  
+CONS_EXPLORE_VBLANK_OFF  0000                  
+CONS_EXPLORE_VBLANK_ON   0002                  
+CONS_EXPLORE_WAIT_BITS   0008                  
+CONS_EXPLORE_WAIT_CHOICES 005b                  
+CONS_EXPLORE_WAIT_LIMIT  00ff              (R )
+CONS_EXPLORE_WAIT_MAX    0078              (R )
+CONS_EXPLORE_WAIT_MIN    001e              (R )
+CONS_EXPLORE_WAIT_NONE   0000                  
+CONS_EXPLORE_WATER_0     0080                  
+CONS_EXPLORE_WATER_1     0082                  
+CONS_EXPLORE_WATER_2     0090                  
+CONS_EXPLORE_WATER_3     0092                  
+CONS_EXPLORE_WATER_BAND_BITS 001f                  
+CONS_EXPLORE_WATER_DELAY 0003                  
+CONS_EXPLORE_WATER_LAST_BAND 0014                  
+CONS_EXPLORE_WATER_SHADE_BITS 0003                  
+CONS_EXPLORE_WATER_SPEED 0006                  
+CONS_EXPLORE_WIDTH_LIMIT 0099              (R )
+CONS_FRAMES_PER_SECOND   003c              (R )
+CONS_GRASS_LEFT_DELAY    001a                  
+CONS_GRASS_RIGHT_DELAY   0020                  
+CONS_GRASS_SETUP         0000                  
+CONS_HOTSPOT_ENCOUNTER   fff8                  
+CONS_HOTSPOT_EXPLORE     fff7                  
+CONS_HOTSPOT_TITLE       fff6                  
+CONS_HPOS_DELAY          0018                  
+CONS_HPOS_DIVISOR        000f                  
+CONS_HPOS_FINE_FLIP      0007                  
+CONS_HUE_MASK            00f0                  
+CONS_JOY_LEFT            0040                  
+CONS_JOY_LEFT_RIGHT      00c0                  
+CONS_JOY_UP              0010                  
+CONS_JOY_UP_DOWN         0030                  
+CONS_LABEL_COLOR         0000 ????             
+CONS_LINES_PER_ROW       0002              (R )
+CONS_MAP_ALL             00ff                  
+CONS_MAP_EVEN_COLUMN     0010                  
+CONS_MAP_FORWARD         0015              (R )
+CONS_MAP_FORWARD_START   000e                  
+CONS_MAP_GROUP           000a                  
+CONS_MAP_GROUP_SHIFT     000c                  
+CONS_MAP_GROUP_VALUES    0400                  
+CONS_MAP_LEFT_PF0        0000                  
+CONS_MAP_LEFT_PF1        001e                  
+CONS_MAP_LEFT_PF2        0008                  
+CONS_MAP_NO_BITS         0000                  
+CONS_MAP_ODD_COLUMN      0020                  
+CONS_MAP_REVERSED        001e              (R )
+CONS_MAP_REVERSED_START  0006                  
+CONS_MAP_RIGHT_PF0       000a                  
+CONS_MAP_RIGHT_PF1       0028                  
+CONS_MAP_RIGHT_PF2       0012                  
+CONS_MAP_ROW_STEPS       0004              (R )
+CONS_MAP_ROWS            0015              (R )
+CONS_MAP_TABLE_SPACING   0002                  
+CONS_MAP_TABLES          0033                  
+CONS_MAP_TABLES_PER_PAGE 000c                  
+CONS_NO_SUN              0000                  
+CONS_OFFSCREEN_LINES     0000 ????         (R )
+CONS_ONSCREEN_LINES      0000 ????         (R )
+CONS_OVERSCAN_CLEAR      0000                  
+CONS_PAGE_SIZE           0100                  
+CONS_PLAYER_HIDE         0000                  
+CONS_PLAYER_LAST_PIXEL   0007                  
+CONS_PLAYER_LAST_ROW     0006                  
+CONS_PLAYER_MIDDLE_PIXEL 0004                  
+CONS_PLAYER_MIDDLE_ROW   0003                  
+CONS_PLAYER_ROWS         0007              (R )
+CONS_PLAYER_SHOW         00ff                  
+CONS_PLAYER_WIDTH        0008              (R )
+CONS_POINTER_HIGH        0001                  
+CONS_POINTER_SIZE        0002                  
+CONS_PRESCREEN_LINES     0000 ????         (R )
+CONS_PROMPT_CLEAR        0000                  
+CONS_PROMPT_DELAY        0018                  
+CONS_PROMPT_EXTRA_LINES  0000                  
+CONS_PROMPT_HMP0         0010                  
+CONS_PROMPT_HMP1         0020                  
+CONS_PROMPT_LINES        0005              (R )
+CONS_PROMPT_MIN_GAP      000b              (R )
+CONS_PROMPT_NUSIZ        0003                  
+CONS_PROMPT_POS_DELAY    000f                  
+CONS_PROMPT_ROW_STEP     0001                  
+CONS_PROMPT_SETUP_LINES  0003              (R )
+CONS_PROMPT_TOP_ROW      0004                  
+CONS_PROMPT_Y            000d              (R )
+CONS_RAM_START           0080                  
+CONS_RIPPLE_BOAT_MASK    001f                  
+CONS_RIPPLE_COLOR_MASK   001f                  
+CONS_RIPPLE_SHADE_MASK   001f                  
+CONS_RIPPLE_SPEED        0006                  
+CONS_RIPPLE_SUN_MASK     001f              (R )
+CONS_SCENE_CTRLPF        0001                  
+CONS_SCREEN_WIDTH        00a0              (R )
+CONS_SHADE_SPEED         0009                  
+CONS_SKY_LINES           ffffff98 ????         (R )
+CONS_SKY_LOOP_END        0009                  
+CONS_SKY_ROWS            0000 ????         (R )
+CONS_SKY_TOP_ROW         ffffffff ????             
+CONS_SOLID_BEACH         0016              (R )
+CONS_SOLID_BEACH_MAX     003c              (R )
+CONS_SOLID_BEACH_MIN     0014              (R )
+CONS_SUN_BAND_FIRST      0000                  
+CONS_SUN_BAND_ROWS       0007                  
+CONS_SUN_LEFT_PLAYER     0000                  
+CONS_SUN_LEFT_X          0040                  
+CONS_SUN_NUSIZ           0005              (R )
+CONS_SUN_POS_DELAY       0024                  
+CONS_SUN_POS_GAP         0008                  
+CONS_SUN_REFLECT_END     0018              (R )
+CONS_SUN_REFLECT_LAST_ROW 0017                  
+CONS_SUN_REFLECT_NUSIZ   0005                  
+CONS_SUN_REFLECT_REFP    0008                  
+CONS_SUN_RIGHT_PLAYER    0001                  
+CONS_SUN_RIGHT_REFP      0008              (R )
+CONS_SUN_RIGHT_X         0060                  
+CONS_SUN_ROOM            002a ????         (R )
+CONS_SUN_ROWS            0020              (R )
+CONS_SUN_SHIFT_DOWN      002a              (R )
+CONS_SUN_SHIFT_UP        0000 ????         (R )
+CONS_SUN_SKY_ABOVE       002d                  
+CONS_SUN_SKY_BELOW       000a              (R )
+CONS_SUN_SPEED           0004                  
+CONS_SUN_START_SHIFT     001a              (R )
+CONS_SUN_TIMER_READY     0001                  
+CONS_SUN_WIDE_ABOVE      000a                  
+CONS_SUN_WIDE_ROWS       000a              (R )
+CONS_SUN_WIDTH_ABOVE     001b                  
+CONS_SWITCH_OFFSET       0fd0                  
+CONS_SWITCH_TO_ENCOUNTER 000c                  
+CONS_SWITCH_TO_EXPLORE   0000                  
+CONS_SWITCH_TO_EXPLORE_RETURN 0006                  
+CONS_SWITCH_TO_TITLE     0012                  
+CONS_TITLE_CLEAR         0000                  
+CONS_TITLE_COPY_DELAY    0025                  
+CONS_TITLE_ENTRY_DELAY   0003                  
+CONS_TITLE_EXTRA_LINES   0000                  
+CONS_TITLE_HMP1          0010                  
+CONS_TITLE_MIN_Y         0002              (R )
+CONS_TITLE_NUSIZ         0001                  
+CONS_TITLE_POS_DELAY     001f                  
+CONS_TITLE_PRESCREEN_LINES ffffffff ????             
+CONS_TITLE_TOP_LINE      0007                  
+CONS_TITLE_Y             0002              (R )
+CONS_VBLANK_OFF          0000              (R )
+CONS_VBLANK_ON           0002              (R )
+CONS_VECTORS_OFFSET      0ffc                  
+CONS_WATER_COLOR_ROWS    0029                  
+CONS_WATER_FRAME_MASK    0001                  
+CONS_WATER_LINES         0038              (R )
+CONS_WATER_ROWS          001c              (R )
+CONS_WATER_SWAP_LINE     000f                  
+CONS_WATER_SWAP_ROW      0008                  
+--- End of Symbol List.

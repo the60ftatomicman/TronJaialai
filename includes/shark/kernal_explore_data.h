@@ -4,29 +4,11 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; The map is in kernal_explore_map.h
 ;;;;;;;;;;;;;;;;;;;;;;;
-; THE PLAYER, one sprite for each direction. 8 pixels wide, up to 7 rows
+; THE PLAYER, one sprite for left and one for right. 8 pixels wide, up to 7 rows
 ; from top to bottom, 1 = white. SPRITE_END fills up missing rows. Walls
 ; stop the full 8 by 7 square, also where a sprite has gaps.
-; It is the boat of the title at half size. It is always seen from the
-; side: up is a copy of left, down is a copy of right.
-Player_Up
-    .byte %00000011
-    .byte %00011101
-    .byte %01111101
-    .byte %01010101
-    .byte %11111111
-    .byte %11111110
-    .byte %01111110
-    SPRITE_END Player_Up
-Player_Down
-    .byte %11000000
-    .byte %10111000
-    .byte %10111110
-    .byte %10101010
-    .byte %11111111
-    .byte %01111111
-    .byte %01111110
-    SPRITE_END Player_Down
+; It is the boat of the title at half size. Going up or down it keeps the
+; side it had.
 Player_Left
     .byte %00000011
     .byte %00011101
@@ -161,11 +143,11 @@ Digits
 ;;;;;;;;;;;;;;;;;;;;;;;
 ; The tables below make the kernal work. No need to change them.
 ;;;;;;;;;;;;;;;;;;;;;;;
-; Directions in the order up, down, left, right
-Sprite_Low
-    .byte <Player_Up, <Player_Down, <Player_Left, <Player_Right
+Sprite_Low                  ; left, right
+    .byte <Player_Left, <Player_Right
 Sprite_High
-    .byte >Player_Up, >Player_Down, >Player_Left, >Player_Right
+    .byte >Player_Left, >Player_Right
+; Directions in the order up, down, left, right
 Hunter_Low
     .byte <Hunter_Up, <Hunter_Down, <Hunter_Left, <Hunter_Right
 Hunter_High

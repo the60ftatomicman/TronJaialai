@@ -1,0 +1,573 @@
+------- FILE shark_constants.h LEVEL 1 PASS 3
+      1  0000 ????						;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+      2  0000 ????						; Constants for shark.a
+      3  0000 ????						; Needs colors.h and constants.h included first
+      4  0000 ????						;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+      5  0000 ????						; ---- LABEL POSITIONS
+      6  0000 ????						; Lines from the top of the solid beach. HIGHER NUMBER = LOWER ON SCREEN.
+      7  0000 ????						; The build stops with a message if a value is out of range.
+      8  0000 ????	       00 02	   CONS_TITLE_Y EQU	2	; SHARK,	  2 to CONS_PROMPT_Y - 11
+      9  0000 ????	       00 0d	   CONS_PROMPT_Y EQU	13	; PRESS TO PLAY, CONS_TITLE_Y + 11 to CONS_SOLID_BEACH - 6
+     10  0000 ????						; Height of the solid beach the labels sit on, even, 20 to 60. Raise it
+     11  0000 ????						; for more room. The scene moves up to match and the sky loses lines.
+     12  0000 ????	       00 16	   CONS_SOLID_BEACH EQU	22
+     13  0000 ????						; ---- SPEED, frames per step, higher is slower
+     14  0000 ????	       00 06	   CONS_RIPPLE_SPEED EQU	6
+     15  0000 ????	       00 09	   CONS_SHADE_SPEED EQU	9
+     16  0000 ????	       00 02	   CONS_BOAT_SPEED EQU	2	; frames per pixel while the joystick is held
+     17  0000 ????	       00 04	   CONS_SUN_SPEED EQU	4	; frames per row while the joystick is held
+     18  0000 ????						; ---- STARTING POSITIONS
+     19  0000 ????	       00 4e	   CONS_BOAT_START_X EQU	78	; 0 to 159
+     20  0000 ????	       00 08	   CONS_BOAT_START_FACING EQU	CONS_BOAT_FACE_RIGHT
+     21  0000 ????	       00 1a	   CONS_SUN_START_SHIFT EQU	26	; CONS_SUN_SHIFT_UP to CONS_SUN_SHIFT_DOWN, 26 is half set
+     22  0000 ????						; ---- COLORS
+     23  0000 ????	       00 00	   CONS_LABEL_COLOR EQU	CONS_COLOR_WHITE
+     24  0000 ????	       00 00	   CONS_CAPTION_BG EQU	CONS_COLOR_BLACK
+     25  0000 ????						; ---- TIME
+     26  0000 ????	       00 3c	   CONS_FRAMES_PER_SECOND EQU	60
+     27  0000 ????						; ---- MEMORY
+     28  0000 ????	       00 80	   CONS_RAM_START EQU	$80
+     29  0000 ????	       01 00	   CONS_PAGE_SIZE EQU	256
+     30  0000 ????	       00 02	   CONS_POINTER_SIZE EQU	2
+     31  0000 ????	       00 01	   CONS_POINTER_HIGH EQU	1	; the high byte comes second
+     32  0000 ????						; ---- BANKS, a 16K F6 cartridge: 4 banks of 4K, one visible at a time
+     33  0000 ????						; ORG is where a bank goes in the ROM file, START the address it runs at.
+     34  0000 ????						; The console sees all starts as the same 4K. They differ so that Stella
+     35  0000 ????						; shows which bank an address belongs to.
+     36  0000 ????	       c0 00	   CONS_BANK_TITLE_ORG EQU	$C000
+     37  0000 ????	       d0 00	   CONS_BANK_TITLE_START EQU	$D000
+     38  0000 ????	       d0 00	   CONS_BANK_EXPLORE_ORG EQU	$D000
+     39  0000 ????	       f0 00	   CONS_BANK_EXPLORE_START EQU	$F000
+     40  0000 ????	       e0 00	   CONS_BANK_ENCOUNTER_ORG EQU	$E000
+     41  0000 ????	       b0 00	   CONS_BANK_ENCOUNTER_START EQU	$B000
+     42  0000 ????	       f0 00	   CONS_BANK_FREE_ORG EQU	$F000
+     43  0000 ????	       90 00	   CONS_BANK_FREE_START EQU	$9000
+     44  0000 ????	       ff f6	   CONS_HOTSPOT_TITLE EQU	$FFF6	; touching this address selects bank 0
+     45  0000 ????	       ff f7	   CONS_HOTSPOT_EXPLORE EQU	$FFF7	; bank 1
+     46  0000 ????	       ff f8	   CONS_HOTSPOT_ENCOUNTER EQU	$FFF8	; bank 2. $FFF9 is for bank 3
+     47  0000 ????	       0f d0	   CONS_SWITCH_OFFSET EQU	$0FD0	; where BANK_SWITCH sits in all banks
+     48  0000 ????	       00 00	   CONS_SWITCH_TO_EXPLORE EQU	0	; entry points of BANK_SWITCH, a new game
+     49  0000 ????	       00 06	   CONS_SWITCH_TO_EXPLORE_RETURN EQU	6	; back to the map
+     50  0000 ????	       00 0c	   CONS_SWITCH_TO_ENCOUNTER EQU	12
+     51  0000 ????	       00 12	   CONS_SWITCH_TO_TITLE EQU	18
+     52  0000 ????	       0f fc	   CONS_VECTORS_OFFSET EQU	$0FFC
+     53  0000 ????						; ---- BEAM
+     54  0000 ????	       00 02	   CONS_VBLANK_ON EQU	%00000010
+     55  0000 ????	       00 00	   CONS_VBLANK_OFF EQU	%00000000
+     56  0000 ????	       ff ff ff ff CONS_TITLE_PRESCREEN_LINES EQU	CONS_PRESCREEN_LINES-1	; the sky loop opens with a WSYNC
+     57  0000 ????						; ---- TITLE SCREEN LAYOUT (192 lines, one row = 2 lines)
+     58  0000 ????						; sky	    counted UP from the horizon, gets the lines the rest leaves
+     59  0000 ????						; water    rows 0-27 counted DOWN from the horizon  56 lines
+     60  0000 ????						; beach    rows 28-40, still water behind it	     26 lines
+     61  0000 ????						; caption  solid beach with the title and prompt    CONS_SOLID_BEACH
+     62  0000 ????	       00 02	   CONS_LINES_PER_ROW EQU	2
+     63  0000 ????	       00 1c	   CONS_WATER_ROWS EQU	28
+     64  0000 ????	       00 38	   CONS_WATER_LINES EQU	CONS_WATER_ROWS*CONS_LINES_PER_ROW
+     65  0000 ????	       00 1a	   CONS_BEACH_LINES EQU	26
+     66  0000 ????	       00 19	   CONS_BEACH_TOP_LINE EQU	CONS_BEACH_LINES-1
+     67  0000 ????	       00 1c	   CONS_BEACH_FIRST_ROW EQU	CONS_WATER_ROWS
+     68  0000 ????	       00 29	   CONS_WATER_COLOR_ROWS EQU	CONS_WATER_ROWS+(CONS_BEACH_LINES/CONS_LINES_PER_ROW)
+     69  0000 ????	       ff ff ff 98 CONS_SKY_LINES EQU	CONS_ONSCREEN_LINES-CONS_WATER_LINES-CONS_BEACH_LINES-CONS_SOLID_BEACH
+     70  0000 ????	       00 00	   CONS_SKY_ROWS EQU	CONS_SKY_LINES/CONS_LINES_PER_ROW
+     71  0000 ????	       ff ff ff ff CONS_SKY_TOP_ROW EQU	CONS_SKY_ROWS-1
+     72  0000 ????	       00 01	   CONS_SCENE_CTRLPF EQU	%00000001	; mirrored playfield
+     73  0000 ????						; ---- SUN
+     74  0000 ????	       00 00	   CONS_SUN_LEFT_PLAYER EQU	0
+     75  0000 ????	       00 01	   CONS_SUN_RIGHT_PLAYER EQU	1
+     76  0000 ????						; SetHorizPos lands 9 pixels left of the number it is given
+     77  0000 ????	       00 40	   CONS_SUN_LEFT_X EQU	64	; lands on 55
+     78  0000 ????	       00 60	   CONS_SUN_RIGHT_X EQU	96	; lands on 87
+     79  0000 ????	       00 05	   CONS_SUN_NUSIZ EQU	%00000101	; double width
+     80  0000 ????	       00 08	   CONS_SUN_RIGHT_REFP EQU	%00001000	; flipped
+     81  0000 ????	       00 0a	   CONS_SUN_WIDE_ROWS EQU	10	; rows by the horizon where the playfield alone draws the sun
+     82  0000 ????	       00 09	   CONS_SKY_LOOP_END EQU	CONS_SUN_WIDE_ROWS-1
+     83  0000 ????	       00 20	   CONS_SUN_ROWS EQU	32	; height of the whole sun
+     84  0000 ????	       00 0a	   CONS_SUN_SKY_BELOW EQU	10	; clear rows under the sun in its tables
+     85  0000 ????	       00 2d	   CONS_SUN_SKY_ABOVE EQU	45	; clear rows over it in SunCore and SunEdge
+     86  0000 ????	       00 0a	   CONS_SUN_WIDE_ABOVE EQU	10	; clear rows over it in SunWide
+     87  0000 ????	       00 1b	   CONS_SUN_WIDTH_ABOVE EQU	27	; clear rows over it in SunWidth
+     88  0000 ????	       00 00	   CONS_NO_SUN EQU	0
+     89  0000 ????						; ---- SUN HEIGHT. SunShift 0 has its lowest row on sky row 10
+     90  0000 ????	       00 2a	   CONS_SUN_SHIFT_DOWN EQU	CONS_SUN_SKY_BELOW+CONS_SUN_ROWS	; all of it under the horizon
+     91  0000 ????	       00 2a	   CONS_SUN_ROOM EQU	CONS_SUN_SHIFT_DOWN-CONS_SKY_ROWS	; above 0 when a tall beach leaves too little sky
+     92  0000 ????			  -	      if	CONS_SUN_ROOM > 0
+     93  0000 ????			  -CONS_SUN_SHIFT_UP EQU	CONS_SUN_ROOM
+     94  0000 ????			  -	      else
+     95  0000 ????			  -CONS_SUN_SHIFT_UP EQU	0
+     96  0000 ????				      endif
+     97  0000 ????	       00 01	   CONS_SUN_TIMER_READY EQU	1	; next press moves the sun at once
+     98  0000 ????	       00 00	   CONS_SUN_BAND_FIRST EQU	0
+     99  0000 ????						; ---- SUN REFLECTION
+    100  0000 ????	       00 05	   CONS_SUN_REFLECT_NUSIZ EQU	CONS_SUN_NUSIZ
+    101  0000 ????	       00 08	   CONS_SUN_REFLECT_REFP EQU	CONS_SUN_RIGHT_REFP
+    102  0000 ????	       00 08	   CONS_WATER_SWAP_ROW EQU	8	; players are sun edges again after this row
+    103  0000 ????	       00 0f	   CONS_WATER_SWAP_LINE EQU	15	; entry of BoatRipple_Core that row uses
+    104  0000 ????	       00 18	   CONS_SUN_REFLECT_END EQU	24	; first water row with no sun in it
+    105  0000 ????	       00 17	   CONS_SUN_REFLECT_LAST_ROW EQU	CONS_SUN_REFLECT_END-1
+    106  0000 ????						; ---- BOAT
+    107  0000 ????	       00 0e	   CONS_BOAT_LINES EQU	14
+    108  0000 ????	       00 0d	   CONS_BOAT_TOP_LINE EQU	CONS_BOAT_LINES-1
+    109  0000 ????	       00 00	   CONS_BOAT_SETUP EQU	0	; normal width, black
+    110  0000 ????	       00 10	   CONS_BOAT_CENTER_COPY EQU	16	; the middle one of the 3 copies in the data
+    111  0000 ????	       00 02	   CONS_BOAT_PAD EQU	CONS_BOAT_CENTER_COPY-CONS_BOAT_LINES
+    112  0000 ????	       00 00	   CONS_BOAT_PAD_FILL EQU	0
+    113  0000 ????	       00 07	   CONS_BOAT_SKY_ROWS EQU	CONS_BOAT_LINES/CONS_LINES_PER_ROW
+    114  0000 ????	       00 07	   CONS_SUN_BAND_ROWS EQU	CONS_BOAT_SKY_ROWS
+    115  0000 ????	       00 06	   CONS_BOAT_TOP_ROW EQU	CONS_BOAT_SKY_ROWS-1
+    116  0000 ????	       00 08	   CONS_BOAT_SWAP_ROW_2 EQU	8	; rows where the players change from sun to boat
+    117  0000 ????	       00 07	   CONS_BOAT_SWAP_ROW_3 EQU	7
+    118  0000 ????						; ---- BOAT MOVEMENT
+    119  0000 ????	       00 a0	   CONS_SCREEN_WIDTH EQU	160
+    120  0000 ????	       00 00	   CONS_BOAT_MIN_X EQU	0
+    121  0000 ????	       00 9f	   CONS_BOAT_MAX_X EQU	CONS_SCREEN_WIDTH-1
+    122  0000 ????	       00 ff	   CONS_BOAT_PAST_LEFT EQU	255	; one left of 0
+    123  0000 ????	       00 a0	   CONS_BOAT_WRAP_WIDTH EQU	CONS_SCREEN_WIDTH
+    124  0000 ????	       00 08	   CONS_BOAT_HALF_WIDTH EQU	8
+    125  0000 ????	       00 00	   CONS_BOAT_FACE_LEFT EQU	%00000000	; as drawn
+    126  0000 ????	       00 08	   CONS_BOAT_FACE_RIGHT EQU	%00001000	; flipped, bit 3 of REFP0 and REFP1
+    127  0000 ????	       00 01	   CONS_BOAT_OTHER_PLAYER EQU	1	; turns 0 into 1 and 1 into 0
+    128  0000 ????	       00 01	   CONS_BOAT_TIMER_READY EQU	1	; next press moves the boat at once
+    129  0000 ????						; ---- PLACING THE BOAT, see kernal_title_aim_player
+    130  0000 ????	       00 04	   CONS_AIM_FIRST_PASSES EQU	4	; stops at pixel 3
+    131  0000 ????	       00 03	   CONS_AIM_PASSES_BEFORE EQU	CONS_AIM_FIRST_PASSES-1
+    132  0000 ????	       00 0f	   CONS_AIM_DIVISOR EQU	15	; pixels per pass
+    133  0000 ????	       00 0b	   CONS_AIM_OFFSET EQU	11
+    134  0000 ????	       00 9a	   CONS_AIM_WRAP_X EQU	154
+    135  0000 ????	       00 a3	   CONS_AIM_WRAP_TARGET EQU	163	; pixel 3 plus a screen width
+    136  0000 ????	       00 ff	   CONS_AIM_FLIP EQU	%11111111
+    137  0000 ????	       00 80	   CONS_AIM_LATE_HMOVE EQU	%10000000
+    138  0000 ????						; ---- JOYSTICK, bits of SWCHA for the left player
+    139  0000 ????	       00 40	   CONS_JOY_LEFT EQU	%01000000
+    140  0000 ????	       00 c0	   CONS_JOY_LEFT_RIGHT EQU	%11000000
+    141  0000 ????	       00 10	   CONS_JOY_UP EQU	%00010000
+    142  0000 ????	       00 30	   CONS_JOY_UP_DOWN EQU	%00110000
+    143  0000 ????						; ---- BOAT REFLECTION
+    144  0000 ????	       00 01	   CONS_BOAT_REFLECT_SECOND EQU	1	; the 1st line is written out before the loop
+    145  0000 ????	       00 0e	   CONS_BOAT_REFLECT_LINES EQU	CONS_BOAT_LINES
+    146  0000 ????	       00 00	   CONS_BOAT_REFLECT_CLEAR EQU	0
+    147  0000 ????	       00 10	   CONS_BOAT_RIPPLE_LINES EQU	16	; water rows 0 to 7
+    148  0000 ????	       00 0f	   CONS_BOAT_RIPPLE_LAST_LINE EQU	CONS_BOAT_RIPPLE_LINES-1
+    149  0000 ????						; ---- RIPPLES, the ripple tables have 32 steps
+    150  0000 ????	       00 1f	   CONS_RIPPLE_SUN_MASK EQU	31
+    151  0000 ????	       00 1f	   CONS_RIPPLE_SHADE_MASK EQU	CONS_RIPPLE_SUN_MASK
+    152  0000 ????	       00 1f	   CONS_RIPPLE_COLOR_MASK EQU	CONS_RIPPLE_SUN_MASK
+    153  0000 ????	       00 1f	   CONS_RIPPLE_BOAT_MASK EQU	CONS_RIPPLE_SUN_MASK
+    154  0000 ????	       00 0f	   CONS_BRIGHTNESS_MASK EQU	%00001111	; a color is hue then brightness
+    155  0000 ????	       00 f0	   CONS_HUE_MASK EQU	%11110000
+    156  0000 ????	       00 01	   CONS_WATER_FRAME_MASK EQU	%00000001	; odd rows on one frame, even on the next
+    157  0000 ????						; ---- GRASS
+    158  0000 ????	       00 00	   CONS_GRASS_SETUP EQU	0	; no graphics yet, normal width, black, unmirrored playfield
+    159  0000 ????						; ---- SHARK LABEL
+    160  0000 ????	       00 08	   CONS_CAPTION_LINES EQU	8	; height of the letters
+    161  0000 ????	       00 07	   CONS_TITLE_TOP_LINE EQU	CONS_CAPTION_LINES-1
+    162  0000 ????	       00 01	   CONS_TITLE_NUSIZ EQU	%00000001	; two copies, 16 pixels apart
+    163  0000 ????	       00 10	   CONS_TITLE_HMP1 EQU	%00010000	; 1 pixel left
+    164  0000 ????	       00 00	   CONS_TITLE_CLEAR EQU	0
+    165  0000 ????	       00 02	   CONS_TITLE_MIN_Y EQU	2	; lines used to set the players up
+    166  0000 ????	       00 00	   CONS_TITLE_EXTRA_LINES EQU	CONS_TITLE_Y-CONS_TITLE_MIN_Y
+    167  0000 ????						; ---- PRESS TO PLAY LABEL
+    168  0000 ????	       00 05	   CONS_PROMPT_LINES EQU	5	; height of the letters
+    169  0000 ????	       00 04	   CONS_PROMPT_TOP_ROW EQU	CONS_PROMPT_LINES-1
+    170  0000 ????	       00 01	   CONS_PROMPT_ROW_STEP EQU	1
+    171  0000 ????	       00 03	   CONS_PROMPT_NUSIZ EQU	%00000011	; three copies, 16 pixels apart
+    172  0000 ????	       00 10	   CONS_PROMPT_HMP0 EQU	%00010000	; 1 pixel left
+    173  0000 ????	       00 20	   CONS_PROMPT_HMP1 EQU	%00100000	; 2 pixels left
+    174  0000 ????	       00 00	   CONS_PROMPT_CLEAR EQU	0
+    175  0000 ????	       00 03	   CONS_PROMPT_SETUP_LINES EQU	3	; lines used to set the players up
+    176  0000 ????	       00 0b	   CONS_PROMPT_MIN_GAP EQU	CONS_CAPTION_LINES+CONS_PROMPT_SETUP_LINES
+    177  0000 ????	       00 00	   CONS_PROMPT_EXTRA_LINES EQU	CONS_PROMPT_Y-CONS_TITLE_Y-CONS_PROMPT_MIN_GAP
+    178  0000 ????	       00 04	   CONS_BOTTOM_LINES EQU	CONS_SOLID_BEACH-CONS_PROMPT_Y-CONS_PROMPT_LINES
+    179  0000 ????						; ---- OVERSCAN
+    180  0000 ????	       00 00	   CONS_OVERSCAN_CLEAR EQU	0
+    181  0000 ????						; ---- SetHorizPos
+    182  0000 ????	       00 0f	   CONS_HPOS_DIVISOR EQU	15	; pixels per pass of the loop
+    183  0000 ????	       00 07	   CONS_HPOS_FINE_FLIP EQU	7
+    184  0000 ????						; ---- DELAYS in cycles. These place sprites, so changing one moves or
+    185  0000 ????						; breaks the drawing.
+    186  0000 ????	       00 36	   CONS_BOAT_HMOVE_DELAY EQU	54
+    187  0000 ????	       00 24	   CONS_SUN_POS_DELAY EQU	36
+    188  0000 ????	       00 08	   CONS_SUN_POS_GAP EQU	8
+    189  0000 ????	       00 1a	   CONS_GRASS_LEFT_DELAY EQU	26
+    190  0000 ????	       00 20	   CONS_GRASS_RIGHT_DELAY EQU	32
+    191  0000 ????	       00 1f	   CONS_TITLE_POS_DELAY EQU	31
+    192  0000 ????	       00 03	   CONS_TITLE_ENTRY_DELAY EQU	3
+    193  0000 ????	       00 25	   CONS_TITLE_COPY_DELAY EQU	37
+    194  0000 ????	       00 0f	   CONS_PROMPT_POS_DELAY EQU	15
+    195  0000 ????	       00 18	   CONS_PROMPT_DELAY EQU	24
+    196  0000 ????	       00 18	   CONS_HPOS_DELAY EQU	24
+    197  0000 ????						; ---- RANGE CHECKS, no code
+    198  0000 ????			  -	      if	(CONS_SUN_START_SHIFT < CONS_SUN_SHIFT_UP) || (CONS_SUN_START_SHIFT > CONS_SUN_SHIFT_DOWN)
+    199  0000 ????			  -	      echo	"SHARK ERROR: CONS_SUN_START_SHIFT must be CONS_SUN_SHIFT_UP to 42"
+    200  0000 ????			  -	      err
+    201  0000 ????				      endif
+    202  0000 ????			  -	      if	CONS_BOAT_START_X > CONS_BOAT_MAX_X
+    203  0000 ????			  -	      echo	"SHARK ERROR: CONS_BOAT_START_X must be 0 to 159"
+    204  0000 ????			  -	      err
+    205  0000 ????				      endif
+    206  0000 ????						; ---- LIMITS for the label positions
+    207  0000 ????	       00 14	   CONS_SOLID_BEACH_MIN EQU	20
+    208  0000 ????	       00 3c	   CONS_SOLID_BEACH_MAX EQU	60
+    209  0000 ????	       00 01	   CONS_BOTTOM_LINES_MIN EQU	1
+    210  0000 ????			  -	      if	(CONS_SOLID_BEACH < CONS_SOLID_BEACH_MIN) || (CONS_SOLID_BEACH > CONS_SOLID_BEACH_MAX) || (CONS_SOLID_BEACH % CONS_LINES_PER_ROW)
+    211  0000 ????			  -	      echo	"SHARK ERROR: CONS_SOLID_BEACH must be even, 20 to 60"
+    212  0000 ????			  -	      err
+    213  0000 ????				      endif
+    214  0000 ????			  -	      if	CONS_TITLE_Y < CONS_TITLE_MIN_Y
+    215  0000 ????			  -	      echo	"SHARK ERROR: CONS_TITLE_Y must be 2 or more"
+    216  0000 ????			  -	      err
+    217  0000 ????				      endif
+    218  0000 ????			  -	      if	CONS_PROMPT_Y < CONS_TITLE_Y + CONS_PROMPT_MIN_GAP
+    219  0000 ????			  -	      echo	"SHARK ERROR: CONS_PROMPT_Y must be at least CONS_TITLE_Y + 11"
+    220  0000 ????			  -	      err
+    221  0000 ????				      endif
+    222  0000 ????			  -	      if	CONS_PROMPT_Y > CONS_SOLID_BEACH - CONS_PROMPT_LINES - CONS_BOTTOM_LINES_MIN
+    223  0000 ????			  -	      echo	"SHARK ERROR: CONS_PROMPT_Y must be at most CONS_SOLID_BEACH - 6"
+    224  0000 ????			  -	      err
+    225  0000 ????				      endif
+    226  0000 ????						;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    227  0000 ????						; kernal_explore
+    228  0000 ????						;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    229  0000 ????						; ---- EDIT THESE
+    230  0000 ????	       00 80	   CONS_EXPLORE_BG EQU	$80	; dark blue
+    231  0000 ????						; The water: each band of 8 lines has one of these 4 shades. Use a shade
+    232  0000 ????						; twice to see more of it, or the same 4 times for still water
+    233  0000 ????	       00 80	   CONS_EXPLORE_WATER_0 EQU	CONS_EXPLORE_BG
+    234  0000 ????	       00 82	   CONS_EXPLORE_WATER_1 EQU	$82
+    235  0000 ????	       00 90	   CONS_EXPLORE_WATER_2 EQU	$90
+    236  0000 ????	       00 92	   CONS_EXPLORE_WATER_3 EQU	$92
+    237  0000 ????	       00 06	   CONS_EXPLORE_WATER_SPEED EQU	6	; frames until the next band changes, 1 to 255, higher is calmer
+    238  0000 ????	       00 00	   CONS_EXPLORE_PF EQU	CONS_COLOR_GREEN
+    239  0000 ????	       00 00	   CONS_EXPLORE_PLAYER EQU	CONS_COLOR_WHITE
+    240  0000 ????	       00 0a	   CONS_EXPLORE_LINE_GAP EQU	10	; lines between the water and the red line, 0 to 15, higher moves the line down
+    241  0000 ????	       00 00	   CONS_EXPLORE_GAP EQU	CONS_COLOR_BLACK	; color of that gap
+    242  0000 ????	       00 00	   CONS_EXPLORE_LINE EQU	CONS_COLOR_RED	; the line under the map
+    243  0000 ????	       00 03	   CONS_EXPLORE_LINE_LINES EQU	3	; and how many lines tall it is
+    244  0000 ????	       00 00	   CONS_EXPLORE_BELOW EQU	CONS_COLOR_BLACK	; the space under that line. Its 1st line stays black at the left edge
+    245  0000 ????	       00 00	   CONS_EXPLORE_PULSE EQU	CONS_EXPLORE_LINE	; color of the pulse that crosses the red line
+    246  0000 ????	       00 00	   CONS_EXPLORE_LABEL EQU	CONS_COLOR_WHITE	; SHELLS and its digits
+    247  0000 ????	       00 00	   CONS_EXPLORE_SHELLS_TENS EQU	0	; the 2 digits at the start, 0 to 9 each. The game can change
+    248  0000 ????	       00 00	   CONS_EXPLORE_SHELLS_ONES EQU	0	; ShellsTens and ShellsOnes at any time
+    249  0000 ????						; Tracker ranges: the pulse gets this speed when the target is this near
+    250  0000 ????						; or nearer, in pixels. 4 is one block of the map, sideways or up and
+    251  0000 ????						; down. Keep them in order, farthest first. Speed 0 is for farther away.
+    252  0000 ????	       00 78	   CONS_EXPLORE_RANGE_1 EQU	120
+    253  0000 ????	       00 50	   CONS_EXPLORE_RANGE_2 EQU	80
+    254  0000 ????	       00 32	   CONS_EXPLORE_RANGE_3 EQU	50
+    255  0000 ????	       00 1c	   CONS_EXPLORE_RANGE_4 EQU	28
+    256  0000 ????	       00 0c	   CONS_EXPLORE_RANGE_5 EQU	12
+    257  0000 ????						; The way to kernal_encounter: it comes after a random time on the map, from
+    258  0000 ????						; WAIT_MIN to WAIT_MAX seconds, 1 to 255 each, as soon as the player moves.
+    259  0000 ????						; While the tracker is at the critical speed or faster the clock stands
+    260  0000 ????						; still and the encounter can't come.
+    261  0000 ????	       00 1e	   CONS_EXPLORE_WAIT_MIN EQU	30
+    262  0000 ????	       00 78	   CONS_EXPLORE_WAIT_MAX EQU	120
+    263  0000 ????	       00 05	   CONS_EXPLORE_CRITICAL_SPEED EQU	5	; 1 to 5, 5 = only within CONS_EXPLORE_RANGE_5. 6 = never stands still
+    264  0000 ????						; The hunter, the second sprite: it comes from behind after the player has
+    265  0000 ????						; been in the closest range for this many seconds without a break, 1 to 255.
+    266  0000 ????						; The encounter starts when it touches the player.
+    267  0000 ????	       00 05	   CONS_EXPLORE_HUNTER_WAIT EQU	5
+    268  0000 ????	       00 02	   CONS_EXPLORE_HUNTER_SPEED EQU	2	; steps per frame, 1 to 4. The player does 1, so 1 can't catch a player on the run
+    269  0000 ????	       00 08	   CONS_EXPLORE_HUNTER EQU	$08	; its color, grey. $00 is black, $0E white
+    270  0000 ????						; Seconds the map stands still before the encounter, however it starts.
+    271  0000 ????						; 0 to 255, 0 = no freeze
+    272  0000 ????	       00 02	   CONS_EXPLORE_FREEZE_SECONDS EQU	2
+    273  0000 ????						; The boat bobs 1 pixel of the sprite: this many frames up, then as many
+    274  0000 ????						; down, 1 to 255. 30 is once every second.
+    275  0000 ????	       00 1e	   CONS_EXPLORE_BOB_FRAMES EQU	30
+    276  0000 ????						; The speed table: frames it takes to cross the screen, 2 to 120
+    277  0000 ????	       00 3c	   CONS_EXPLORE_PULSE_FRAMES_0 EQU	60	; 1 second
+    278  0000 ????	       00 1e	   CONS_EXPLORE_PULSE_FRAMES_1 EQU	30	; 1/2 second
+    279  0000 ????	       00 14	   CONS_EXPLORE_PULSE_FRAMES_2 EQU	20	; 1/3 second
+    280  0000 ????	       00 0f	   CONS_EXPLORE_PULSE_FRAMES_3 EQU	15	; 1/4 second
+    281  0000 ????	       00 0a	   CONS_EXPLORE_PULSE_FRAMES_4 EQU	10	; 1/6 second
+    282  0000 ????	       00 02	   CONS_EXPLORE_PULSE_FRAMES_5 EQU	2	; the fastest, it only flashes
+    283  0000 ????						; And frames from one beep to the next at each speed, 60 = 1 second, up to 255
+    284  0000 ????	       00 f0	   CONS_EXPLORE_PULSE_EVERY_0 EQU	240
+    285  0000 ????	       00 96	   CONS_EXPLORE_PULSE_EVERY_1 EQU	150
+    286  0000 ????	       00 64	   CONS_EXPLORE_PULSE_EVERY_2 EQU	100
+    287  0000 ????	       00 3c	   CONS_EXPLORE_PULSE_EVERY_3 EQU	60
+    288  0000 ????	       00 24	   CONS_EXPLORE_PULSE_EVERY_4 EQU	36
+    289  0000 ????	       00 12	   CONS_EXPLORE_PULSE_EVERY_5 EQU	18
+    290  0000 ????	       00 15	   CONS_EXPLORE_PULSE_TALLEST EQU	21	; lines it reaches above and below the red line in the middle,
+    291  0000 ????						; or less when the gap or the space below has no room for that
+    292  0000 ????	       00 01	   CONS_EXPLORE_SPEED EQU	1	; frames per step while the joystick is held, higher is slower
+    293  0000 ????	       00 4c	   CONS_EXPLORE_START_X EQU	76	; pixels from the left of the screen, 0 to 152
+    294  0000 ????	       00 2a	   CONS_EXPLORE_START_Y EQU	42	; steps of 2 lines from the top, 0 to 77. Keep it clear of walls
+    295  0000 ????	       00 03	   CONS_EXPLORE_START_DIRECTION EQU	CONS_DIRECTION_RIGHT
+    296  0000 ????	       00 00	   CONS_EXPLORE_START_PAN EQU	0	; where the view starts, 0 = left end of the map, 10 = right end
+    297  0000 ????	       00 30	   CONS_EXPLORE_PAN_LEFT EQU	48	; the view pans when the player walks left at this pixel or before
+    298  0000 ????	       00 68	   CONS_EXPLORE_PAN_RIGHT EQU	104	; and right at this pixel or after. Multiples of 8 work best
+    299  0000 ????	       00 04	   CONS_EXPLORE_BEEP_TONE EQU	4	; the beep in the middle: kind of sound, 0 to 15, 4 = pure, 12 = pure and much lower
+    300  0000 ????	       00 19	   CONS_EXPLORE_BEEP_PITCH EQU	25	; 0 to 31, higher is lower in pitch
+    301  0000 ????	       00 08	   CONS_EXPLORE_BEEP_VOLUME EQU	8	; 0 to 15, 0 = no beep
+    302  0000 ????	       00 06	   CONS_EXPLORE_BEEP_FRAMES EQU	6	; how long it lasts, 1 to 255
+    303  0000 ????						; ---- DIRECTIONS, the order of the tables in kernal_explore_data.h
+    304  0000 ????	       00 00	   CONS_DIRECTION_UP EQU	0
+    305  0000 ????	       00 01	   CONS_DIRECTION_DOWN EQU	1
+    306  0000 ????	       00 02	   CONS_DIRECTION_LEFT EQU	2
+    307  0000 ????	       00 03	   CONS_DIRECTION_RIGHT EQU	3
+    308  0000 ????	       00 03	   CONS_EXPLORE_LAST_DIRECTION EQU	CONS_DIRECTION_RIGHT
+    309  0000 ????	       00 02	   CONS_EXPLORE_FIRST_LOOK EQU	CONS_DIRECTION_LEFT	; from here on they turn the boat
+    310  0000 ????				      if	CONS_EXPLORE_START_DIRECTION >= CONS_EXPLORE_FIRST_LOOK
+    311  0000 ????	       00 03	   CONS_EXPLORE_START_LOOK EQU	CONS_EXPLORE_START_DIRECTION
+    312  0000 ????			  -	      else
+    313  0000 ????			  -CONS_EXPLORE_START_LOOK EQU	CONS_DIRECTION_RIGHT
+    314  0000 ????				      endif
+    315  0000 ????						; ---- SCREEN, 21 map rows of 8 lines, the gap, the red line, then free lines
+    316  0000 ????	       00 15	   CONS_MAP_ROWS EQU	21
+    317  0000 ????	       00 04	   CONS_MAP_ROW_STEPS EQU	4
+    318  0000 ????	       00 02	   CONS_EXPLORE_STEP_LINES EQU	2
+    319  0000 ????	       00 54	   CONS_EXPLORE_STEPS EQU	CONS_MAP_ROWS*CONS_MAP_ROW_STEPS
+    320  0000 ????	       00 a8	   CONS_EXPLORE_MAP_LINES EQU	CONS_EXPLORE_STEPS*CONS_EXPLORE_STEP_LINES
+    321  0000 ????	       ff ff ff 4b CONS_EXPLORE_BELOW_LINES EQU	CONS_ONSCREEN_LINES-CONS_EXPLORE_MAP_LINES-CONS_EXPLORE_LINE_GAP-CONS_EXPLORE_LINE_LINES
+    322  0000 ????	       00 00	   CONS_EXPLORE_NO_LINES EQU	0
+    323  0000 ????	       00 ff	   CONS_EXPLORE_LINE_FULL EQU	%11111111
+    324  0000 ????	       00 00	   CONS_EXPLORE_ON_LINE EQU	0	; lines from the red line
+    325  0000 ????	       00 01	   CONS_EXPLORE_UNDER_LINE EQU	1
+    326  0000 ????						; ---- LABEL, on the last lines of the screen
+    327  0000 ????	       00 05	   CONS_EXPLORE_LABEL_ROWS EQU	5
+    328  0000 ????	       00 00	   CONS_EXPLORE_LABEL_TOP EQU	0
+    329  0000 ????	       ff ff ff 47 CONS_EXPLORE_LABEL_LINE EQU	CONS_EXPLORE_BELOW_LINES-CONS_EXPLORE_LABEL_ROWS+1	; from the red line to its top row
+    330  0000 ????	       00 06	   CONS_EXPLORE_LABEL_ROOM EQU	CONS_EXPLORE_LABEL_ROWS+1	; and 1 line to get ready
+    331  0000 ????						; Player 1 has to be at pixel 23, 8 to the right of player 0
+    332  0000 ????				      if	CONS_EXPLORE_LINE_GAP > CONS_EXPLORE_NO_LINES
+    333  0000 ????	       00 e0	   CONS_EXPLORE_LABEL_SHIFT_P1 EQU	$E0	; it lands on 21, so 2 to the right
+    334  0000 ????			  -	      else
+    335  0000 ????			  -CONS_EXPLORE_LABEL_SHIFT_P1 EQU	$80	; it lands on 15, so 8 to the right
+    336  0000 ????				      endif
+    337  0000 ????	       00 01	   CONS_EXPLORE_LABEL_COPIES EQU	%00000001	; 2 copies, 16 pixels apart
+    338  0000 ????	       00 00	   CONS_EXPLORE_PLAYER_COPIES EQU	%00000000	; 1 copy
+    339  0000 ????	       00 03	   CONS_EXPLORE_LABEL_DELAY EQU	3
+    340  0000 ????	       00 f0	   CONS_EXPLORE_DIGIT_LEFT EQU	%11110000
+    341  0000 ????	       00 0f	   CONS_EXPLORE_DIGIT_RIGHT EQU	%00001111
+    342  0000 ????						; ---- PULSE
+    343  0000 ????	       00 02	   CONS_EXPLORE_PULSE_SHOW EQU	%00000010	; for ENABL
+    344  0000 ????	       00 00	   CONS_EXPLORE_PULSE_HIDE EQU	%00000000
+    345  0000 ????	       00 00	   CONS_EXPLORE_PULSE_NONE EQU	0
+    346  0000 ????	       00 00	   CONS_EXPLORE_PULSE_START EQU	0
+    347  0000 ????	       00 9f	   CONS_EXPLORE_PULSE_RIGHT EQU	159	; pixel it starts at
+    348  0000 ????	       00 3c	   CONS_EXPLORE_PULSE_PATH EQU	60	; places on its way across
+    349  0000 ????	       00 3b	   CONS_EXPLORE_PULSE_LAST EQU	CONS_EXPLORE_PULSE_PATH-1
+    350  0000 ????	       00 1d	   CONS_EXPLORE_PULSE_MIDDLE EQU	CONS_EXPLORE_PULSE_LAST/2	; the tallest one, on pixel 80
+    351  0000 ????	       00 3c	   CONS_EXPLORE_PULSE_HEAD_START EQU	60	; frames taken off the wait for the 1st pulse
+    352  0000 ????	       01 00	   CONS_EXPLORE_PULSE_ONE EQU	256	; parts in 1 place on the path
+    353  0000 ????	       00 02	   CONS_EXPLORE_PULSE_FASTEST EQU	2	; frames
+    354  0000 ????	       00 78	   CONS_EXPLORE_PULSE_SLOWEST EQU	120
+    355  0000 ????	       00 05	   CONS_EXPLORE_PULSE_LAST_SPEED EQU	5
+    356  0000 ????	       00 00	   CONS_EXPLORE_PULSE_FIRST_SPEED EQU	0	; until there is a target
+    357  0000 ????	       00 00	   CONS_EXPLORE_BEEP_OFF EQU	0
+    358  0000 ????						; ---- WATER
+    359  0000 ????	       00 14	   CONS_EXPLORE_WATER_LAST_BAND EQU	CONS_MAP_ROWS-1
+    360  0000 ????	       00 1f	   CONS_EXPLORE_WATER_BAND_BITS EQU	%00011111
+    361  0000 ????	       00 03	   CONS_EXPLORE_WATER_SHADE_BITS EQU	%00000011
+    362  0000 ????	       00 01	   CONS_EXPLORE_RANDOM_ONE_TURN EQU	1
+    363  0000 ????						; ---- THE WAY TO kernal_encounter
+    364  0000 ????	       00 3c	   CONS_EXPLORE_SECOND EQU	CONS_FRAMES_PER_SECOND
+    365  0000 ????	       00 5b	   CONS_EXPLORE_WAIT_CHOICES EQU	CONS_EXPLORE_WAIT_MAX-CONS_EXPLORE_WAIT_MIN+1
+    366  0000 ????	       00 00	   CONS_EXPLORE_WAIT_NONE EQU	0
+    367  0000 ????	       00 00	   CONS_EXPLORE_NO_FREEZE EQU	0
+    368  0000 ????	       00 3c	   CONS_EXPLORE_FREEZE_SECOND EQU	CONS_FRAMES_PER_SECOND
+    369  0000 ????	       00 ff	   CONS_EXPLORE_FREEZE_LIMIT EQU	255
+    370  0000 ????						; ---- BOBBING
+    371  0000 ????	       00 00	   CONS_EXPLORE_BOB_DOWN EQU	0
+    372  0000 ????	       00 01	   CONS_EXPLORE_BOB_FLIP EQU	1	; turns 0 into 1 and 1 into 0
+    373  0000 ????	       00 ff	   CONS_EXPLORE_BOB_LIMIT EQU	255
+    374  0000 ????	       00 00	   CONS_EXPLORE_NOT_MOVED EQU	0
+    375  0000 ????	       00 01	   CONS_EXPLORE_MOVED EQU	1
+    376  0000 ????	       00 c8	   CONS_EXPLORE_SET_UP_LINES EQU	200	; of the black frame, the timer can't do much more
+    377  0000 ????	       ff ff ff 38 CONS_EXPLORE_SET_UP_REST EQU	CONS_PRESCREEN_LINES+CONS_ONSCREEN_LINES+CONS_OFFSCREEN_LINES-CONS_EXPLORE_SET_UP_LINES
+    378  0000 ????	       00 08	   CONS_EXPLORE_WAIT_BITS EQU	8	; in a random byte
+    379  0000 ????	       00 ff	   CONS_EXPLORE_WAIT_LIMIT EQU	255
+    380  0000 ????	       00 06	   CONS_EXPLORE_CRITICAL_NEVER EQU	6
+    381  0000 ????						; ---- DRAWING THE MAP
+    382  0000 ????	       00 06	   CONS_EXPLORE_ROW_BYTES EQU	6	; playfield bytes on a line, left to right
+    383  0000 ????	       00 00	   CONS_EXPLORE_ROW_LEFT_PF0 EQU	0
+    384  0000 ????	       00 01	   CONS_EXPLORE_ROW_LEFT_PF1 EQU	1
+    385  0000 ????	       00 02	   CONS_EXPLORE_ROW_LEFT_PF2 EQU	2
+    386  0000 ????	       00 03	   CONS_EXPLORE_ROW_RIGHT_PF0 EQU	3
+    387  0000 ????	       00 04	   CONS_EXPLORE_ROW_RIGHT_PF1 EQU	4
+    388  0000 ????	       00 05	   CONS_EXPLORE_ROW_RIGHT_PF2 EQU	5
+    389  0000 ????	       00 01	   CONS_EXPLORE_TOGETHER EQU	1	; for VDELP0: both sprites change at once
+    390  0000 ????	       00 00	   CONS_EXPLORE_APART EQU	0
+    391  0000 ????	       00 03	   CONS_EXPLORE_WATER_DELAY EQU	3
+    392  0000 ????	       00 07	   CONS_EXPLORE_SHOW_DELAY_1 EQU	7
+    393  0000 ????	       00 05	   CONS_EXPLORE_SHOW_DELAY_2 EQU	5
+    394  0000 ????	       00 05	   CONS_EXPLORE_SHOW_DELAY_3 EQU	5
+    395  0000 ????						; ---- HUNTER
+    396  0000 ????	       00 05	   CONS_EXPLORE_HUNTER_RANGE EQU	CONS_EXPLORE_PULSE_LAST_SPEED	; the closest range
+    397  0000 ????	       00 3c	   CONS_EXPLORE_HUNTER_SECOND EQU	CONS_FRAMES_PER_SECOND
+    398  0000 ????	       00 01	   CONS_EXPLORE_HUNTER_SPRITE EQU	1
+    399  0000 ????	       00 54	   CONS_EXPLORE_HUNTER_AWAY EQU	CONS_EXPLORE_STEPS	; just below the map
+    400  0000 ????	       00 04	   CONS_EXPLORE_HUNTER_FASTEST EQU	4
+    401  0000 ????	       00 ff	   CONS_EXPLORE_HUNTER_LIMIT EQU	255
+    402  0000 ????	       00 00	   CONS_EXPLORE_HUNTER_TOP EQU	0
+    403  0000 ????	       00 00	   CONS_EXPLORE_HUNTER_LEFT EQU	0
+    404  0000 ????	       00 98	   CONS_EXPLORE_HUNTER_RIGHT EQU	CONS_EXPLORE_WIDTH_LIMIT-1
+    405  0000 ????						; ---- TRACKER
+    406  0000 ????	       00 ff	   CONS_EXPLORE_FARTHEST EQU	255
+    407  0000 ????	       00 ff	   CONS_EXPLORE_FLIP_SIGN EQU	%11111111
+    408  0000 ????	       00 01	   CONS_EXPLORE_FLIP_SIGN_ADD EQU	1
+    409  0000 ????	       00 ff	   CONS_EXPLORE_TARGET_NONE EQU	255
+    410  0000 ????	       00 3b	   CONS_EXPLORE_TARGET_COLUMNS EQU	59	; it is 2 blocks wide, on a map of 60
+    411  0000 ????	       00 14	   CONS_EXPLORE_TARGET_ROWS EQU	CONS_MAP_ROWS-1
+    412  0000 ????	       00 3f	   CONS_EXPLORE_TARGET_COLUMN_BITS EQU	%00111111
+    413  0000 ????	       00 1f	   CONS_EXPLORE_TARGET_ROW_BITS EQU	%00011111
+    414  0000 ????	       00 03	   CONS_EXPLORE_TARGET_LAST_BLOCK EQU	3
+    415  0000 ????	       00 01	   CONS_EXPLORE_RANDOM_NOT_0 EQU	%00000001	; it would stay 0 forever
+    416  0000 ????	       00 b4	   CONS_EXPLORE_RANDOM_TAPS EQU	$B4	; goes through all 65535 numbers
+    417  0000 ????	       00 08	   CONS_EXPLORE_RANDOM_TURNS EQU	8
+    418  0000 ????	       00 ff	   CONS_EXPLORE_PULSE_LIMIT EQU	255
+    419  0000 ????	       00 00	   CONS_EXPLORE_PLAYER_SPRITE EQU	0
+    420  0000 ????	       00 04	   CONS_EXPLORE_PULSE_SPRITE EQU	4	; the ball
+    421  0000 ????	       00 01	   CONS_EXPLORE_BALL_SHIFT EQU	1	; it lands this much to the left
+    422  0000 ????			  -	      if	CONS_EXPLORE_LINE_GAP < CONS_EXPLORE_BELOW_LINES
+    423  0000 ????			  -CONS_EXPLORE_PULSE_ROOM EQU	CONS_EXPLORE_LINE_GAP
+    424  0000 ????			  -	      else
+    425  0000 ????			  -CONS_EXPLORE_PULSE_ROOM EQU	CONS_EXPLORE_BELOW_LINES
+    426  0000 ????				      endif
+    427  0000 ????			  -	      if	CONS_EXPLORE_PULSE_TALLEST < CONS_EXPLORE_PULSE_ROOM
+    428  0000 ????			  -CONS_EXPLORE_PULSE_SIZE EQU	CONS_EXPLORE_PULSE_TALLEST
+    429  0000 ????			  -	      else
+    430  0000 ????			  -CONS_EXPLORE_PULSE_SIZE EQU	CONS_EXPLORE_PULSE_ROOM
+    431  0000 ????				      endif
+    432  0000 ????	       00 00	   CONS_EXPLORE_FIRST_STEP EQU	0
+    433  0000 ????	       00 02	   CONS_EXPLORE_VBLANK_ON EQU	CONS_VBLANK_ON
+    434  0000 ????	       00 00	   CONS_EXPLORE_VBLANK_OFF EQU	CONS_VBLANK_OFF
+    435  0000 ????	       ff ff ff ff CONS_EXPLORE_PRESCREEN_LINES EQU	CONS_PRESCREEN_LINES-1	; the drawing opens with a WSYNC
+    436  0000 ????	       00 00	   CONS_EXPLORE_OFFSCREEN_LINES EQU	CONS_OFFSCREEN_LINES
+    437  0000 ????	       00 00	   CONS_EXPLORE_CLEAR EQU	0
+    438  0000 ????	       00 00	   CONS_EXPLORE_SCREEN_CLEAR EQU	0
+    439  0000 ????						; ---- MAP
+    440  0000 ????						; The ROM holds a column of 21 bytes for each place a playfield byte can
+    441  0000 ????						; start, 2 blocks apart. The reversed ones are for PF0 and PF2.
+    442  0000 ????	       00 1e	   CONS_MAP_REVERSED EQU	30	; columns stored backwards
+    443  0000 ????	       00 15	   CONS_MAP_FORWARD EQU	21	; and forwards, for PF1
+    444  0000 ????	       00 33	   CONS_MAP_TABLES EQU	CONS_MAP_REVERSED+CONS_MAP_FORWARD
+    445  0000 ????	       00 0c	   CONS_MAP_TABLES_PER_PAGE EQU	12	; so that none crosses a page
+    446  0000 ????	       00 02	   CONS_MAP_TABLE_SPACING EQU	2	; blocks
+    447  0000 ????	       00 06	   CONS_MAP_REVERSED_START EQU	6	; 1st block of the 1st table, plus 10
+    448  0000 ????	       00 0e	   CONS_MAP_FORWARD_START EQU	14	; same for the 1st forward one
+    449  0000 ????	       00 0a	   CONS_MAP_GROUP EQU	10	; blocks in a group of a map row
+    450  0000 ????	       04 00	   CONS_MAP_GROUP_VALUES EQU	1024
+    451  0000 ????	       00 0c	   CONS_MAP_GROUP_SHIFT EQU	12	; 2 groups less the 8 blocks of a byte
+    452  0000 ????	       00 00	   CONS_MAP_LEFT_PF0 EQU	0	; table for each playfield byte at pan 0
+    453  0000 ????	       00 1e	   CONS_MAP_LEFT_PF1 EQU	CONS_MAP_REVERSED
+    454  0000 ????	       00 08	   CONS_MAP_LEFT_PF2 EQU	8
+    455  0000 ????	       00 0a	   CONS_MAP_RIGHT_PF0 EQU	10
+    456  0000 ????	       00 28	   CONS_MAP_RIGHT_PF1 EQU	CONS_MAP_REVERSED+10
+    457  0000 ????	       00 12	   CONS_MAP_RIGHT_PF2 EQU	18
+    458  0000 ????	       00 10	   CONS_MAP_EVEN_COLUMN EQU	%00010000	; bits in a reversed table
+    459  0000 ????	       00 20	   CONS_MAP_ODD_COLUMN EQU	%00100000
+    460  0000 ????	       00 ff	   CONS_MAP_ALL EQU	%11111111
+    461  0000 ????	       00 00	   CONS_MAP_NO_BITS EQU	%00000000
+    462  0000 ????	       00 01	   CONS_BIT_0 EQU	%00000001
+    463  0000 ????	       00 02	   CONS_BIT_1 EQU	%00000010
+    464  0000 ????	       00 04	   CONS_BIT_2 EQU	%00000100
+    465  0000 ????	       00 08	   CONS_BIT_3 EQU	%00001000
+    466  0000 ????	       00 10	   CONS_BIT_4 EQU	%00010000
+    467  0000 ????	       00 20	   CONS_BIT_5 EQU	%00100000
+    468  0000 ????	       00 40	   CONS_BIT_6 EQU	%01000000
+    469  0000 ????	       00 80	   CONS_BIT_7 EQU	%10000000
+    470  0000 ????						; ---- PLAYER
+    471  0000 ????	       00 07	   CONS_PLAYER_ROWS EQU	7	; rows in each sprite, one step each
+    472  0000 ????	       00 06	   CONS_PLAYER_LAST_ROW EQU	CONS_PLAYER_ROWS-1
+    473  0000 ????	       00 03	   CONS_PLAYER_MIDDLE_ROW EQU	3
+    474  0000 ????	       00 08	   CONS_PLAYER_WIDTH EQU	8
+    475  0000 ????	       00 07	   CONS_PLAYER_LAST_PIXEL EQU	CONS_PLAYER_WIDTH-1
+    476  0000 ????	       00 04	   CONS_PLAYER_MIDDLE_PIXEL EQU	4
+    477  0000 ????	       00 ff	   CONS_PLAYER_SHOW EQU	%11111111
+    478  0000 ????	       00 00	   CONS_PLAYER_HIDE EQU	%00000000
+    479  0000 ????	       00 99	   CONS_EXPLORE_WIDTH_LIMIT EQU	CONS_SCREEN_WIDTH-CONS_PLAYER_WIDTH+1
+    480  0000 ????	       00 4e	   CONS_EXPLORE_HEIGHT_LIMIT EQU	CONS_EXPLORE_STEPS-CONS_PLAYER_ROWS+1
+    481  0000 ????	       00 03	   CONS_EXPLORE_CHECKS EQU	3
+    482  0000 ????	       00 00	   CONS_EXPLORE_NO_CARRY EQU	0
+    483  0000 ????	       00 01	   CONS_EXPLORE_TIMER_READY EQU	1	; next press moves the player at once
+    484  0000 ????	       00 0a	   CONS_EXPLORE_PAN_LAST EQU	10	; right end of the map
+    485  0000 ????	       00 08	   CONS_EXPLORE_PAN_PIXELS EQU	8
+    486  0000 ????	       00 08	   CONS_EXPLORE_PAN_SPEED EQU	CONS_EXPLORE_SPEED*CONS_EXPLORE_PAN_PIXELS
+    487  0000 ????	       00 ff	   CONS_EXPLORE_PAN_SPEED_LIMIT EQU	255
+    488  0000 ????						; ---- JOYSTICK AND SWITCHES
+    489  0000 ????	       00 ff	   CONS_EXPLORE_JOY_FLIP EQU	%11111111
+    490  0000 ????	       00 f0	   CONS_EXPLORE_JOY_ALL EQU	%11110000
+    491  0000 ????	       00 01	   CONS_EXPLORE_RESET_SWITCH EQU	%00000001	; bit of SWCHB
+    492  0000 ????						; ---- PLACING THE PLAYER
+    493  0000 ????	       00 0f	   CONS_EXPLORE_HPOS_DIVISOR EQU	15
+    494  0000 ????	       00 07	   CONS_EXPLORE_HPOS_FINE_FLIP EQU	7
+    495  0000 ????						; ---- RANGE CHECKS, no code
+    496  0000 ????			  -	      if	CONS_EXPLORE_START_X >= CONS_EXPLORE_WIDTH_LIMIT
+    497  0000 ????			  -	      echo	"SHARK ERROR: CONS_EXPLORE_START_X must be 0 to 152"
+    498  0000 ????			  -	      err
+    499  0000 ????				      endif
+    500  0000 ????			  -	      if	CONS_EXPLORE_START_Y >= CONS_EXPLORE_HEIGHT_LIMIT
+    501  0000 ????			  -	      echo	"SHARK ERROR: CONS_EXPLORE_START_Y must be 0 to 77"
+    502  0000 ????			  -	      err
+    503  0000 ????				      endif
+    504  0000 ????			  -	      if	CONS_EXPLORE_START_PAN > CONS_EXPLORE_PAN_LAST
+    505  0000 ????			  -	      echo	"SHARK ERROR: CONS_EXPLORE_START_PAN must be 0 to 10"
+    506  0000 ????			  -	      err
+    507  0000 ????				      endif
+    508  0000 ????			  -	      if	CONS_EXPLORE_PAN_LEFT >= CONS_EXPLORE_PAN_RIGHT || CONS_EXPLORE_PAN_RIGHT >= CONS_EXPLORE_WIDTH_LIMIT
+    509  0000 ????			  -	      echo	"SHARK ERROR: CONS_EXPLORE_PAN_LEFT must be less than CONS_EXPLORE_PAN_RIGHT, and that at most 152"
+    510  0000 ????			  -	      err
+    511  0000 ????				      endif
+    512  0000 ????			  -	      if	CONS_EXPLORE_PAN_SPEED > CONS_EXPLORE_PAN_SPEED_LIMIT
+    513  0000 ????			  -	      echo	"SHARK ERROR: CONS_EXPLORE_SPEED must be 1 to 31"
+    514  0000 ????			  -	      err
+    515  0000 ????				      endif
+    516  0000 ????			  -	      if	CONS_EXPLORE_LINE_LINES <= CONS_EXPLORE_NO_LINES || CONS_EXPLORE_LINE_GAP+CONS_EXPLORE_LINE_LINES > CONS_ONSCREEN_LINES-CONS_EXPLORE_MAP_LINES-CONS_EXPLORE_LABEL_ROOM
+    517  0000 ????			  -	      echo	"SHARK ERROR: CONS_EXPLORE_LINE_GAP plus CONS_EXPLORE_LINE_LINES must be 18 or less"
+    518  0000 ????			  -	      err
+    519  0000 ????				      endif
+    520  0000 ????			  -	      if	CONS_EXPLORE_RANGE_1 >= CONS_EXPLORE_FARTHEST || CONS_EXPLORE_RANGE_2 >= CONS_EXPLORE_RANGE_1 || CONS_EXPLORE_RANGE_3 >= CONS_EXPLORE_RANGE_2 || CONS_EXPLORE_RANGE_4 >= CONS_EXPLORE_RANGE_3 || CONS_EXPLORE_RANGE_5 >= CONS_EXPLORE_RANGE_4
+    521  0000 ????			  -	      echo	"SHARK ERROR: CONS_EXPLORE_RANGE_1 to _5 must each be smaller than the one before, and at most 254"
+    522  0000 ????			  -	      err
+    523  0000 ????				      endif
+    524  0000 ????			  -	      if	CONS_EXPLORE_SHELLS_TENS > 9 || CONS_EXPLORE_SHELLS_ONES > 9
+    525  0000 ????			  -	      echo	"SHARK ERROR: CONS_EXPLORE_SHELLS_TENS and CONS_EXPLORE_SHELLS_ONES must be 0 to 9"
+    526  0000 ????			  -	      err
+    527  0000 ????				      endif
+    528  0000 ????			  -	      if	CONS_EXPLORE_WAIT_MIN < 1 || CONS_EXPLORE_WAIT_MAX < CONS_EXPLORE_WAIT_MIN || CONS_EXPLORE_WAIT_MAX > CONS_EXPLORE_WAIT_LIMIT
+    529  0000 ????			  -	      echo	"SHARK ERROR: CONS_EXPLORE_WAIT_MIN and _MAX must be 1 to 255, and MIN not more than MAX"
+    530  0000 ????			  -	      err
+    531  0000 ????				      endif
+    532  0000 ????			  -	      if	CONS_EXPLORE_FREEZE_SECONDS < 0 || CONS_EXPLORE_FREEZE_SECONDS > CONS_EXPLORE_FREEZE_LIMIT
+    533  0000 ????			  -	      echo	"SHARK ERROR: CONS_EXPLORE_FREEZE_SECONDS must be 0 to 255"
+    534  0000 ????			  -	      err
+    535  0000 ????				      endif
+    536  0000 ????			  -	      if	CONS_EXPLORE_BOB_FRAMES < 1 || CONS_EXPLORE_BOB_FRAMES > CONS_EXPLORE_BOB_LIMIT
+    537  0000 ????			  -	      echo	"SHARK ERROR: CONS_EXPLORE_BOB_FRAMES must be 1 to 255"
+    538  0000 ????			  -	      err
+    539  0000 ????				      endif
+    540  0000 ????			  -	      if	CONS_EXPLORE_HUNTER_WAIT < 1 || CONS_EXPLORE_HUNTER_WAIT > CONS_EXPLORE_HUNTER_LIMIT
+    541  0000 ????			  -	      echo	"SHARK ERROR: CONS_EXPLORE_HUNTER_WAIT must be 1 to 255"
+    542  0000 ????			  -	      err
+    543  0000 ????				      endif
+    544  0000 ????			  -	      if	CONS_EXPLORE_HUNTER_SPEED < 1 || CONS_EXPLORE_HUNTER_SPEED > CONS_EXPLORE_HUNTER_FASTEST
+    545  0000 ????			  -	      echo	"SHARK ERROR: CONS_EXPLORE_HUNTER_SPEED must be 1 to 4"
+    546  0000 ????			  -	      err
+    547  0000 ????				      endif
+    548  0000 ????			  -	      if	CONS_EXPLORE_CRITICAL_SPEED < 1 || CONS_EXPLORE_CRITICAL_SPEED > CONS_EXPLORE_CRITICAL_NEVER
+    549  0000 ????			  -	      echo	"SHARK ERROR: CONS_EXPLORE_CRITICAL_SPEED must be 1 to 6"
+    550  0000 ????			  -	      err
+    551  0000 ????				      endif
+    552  0000 ????						;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    553  0000 ????						; kernal_encounter
+    554  0000 ????						;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    555  0000 ????						; ---- EDIT THESE
+    556  0000 ????	       00 9c	   CONS_ENCOUNTER_BG EQU	$9C	; light blue
+    557  0000 ????	       00 0a	   CONS_ENCOUNTER_SECONDS EQU	10	; until the game goes back to the map, 1 to 255
+    558  0000 ????						; ---- SCREEN
+    559  0000 ????	       00 3c	   CONS_ENCOUNTER_SECOND EQU	CONS_FRAMES_PER_SECOND
+    560  0000 ????	       00 00	   CONS_ENCOUNTER_LINES EQU	CONS_ONSCREEN_LINES
+    561  0000 ????	       00 00	   CONS_ENCOUNTER_PRESCREEN_LINES EQU	CONS_PRESCREEN_LINES
+    562  0000 ????	       00 00	   CONS_ENCOUNTER_OFFSCREEN_LINES EQU	CONS_OFFSCREEN_LINES
+    563  0000 ????	       00 02	   CONS_ENCOUNTER_VBLANK_ON EQU	CONS_VBLANK_ON
+    564  0000 ????	       00 00	   CONS_ENCOUNTER_VBLANK_OFF EQU	CONS_VBLANK_OFF
+    565  0000 ????	       00 00	   CONS_ENCOUNTER_SOUND_OFF EQU	0
+    566  0000 ????	       00 01	   CONS_ENCOUNTER_RESET_SWITCH EQU	%00000001	; bit of SWCHB
+    567  0000 ????	       00 ff	   CONS_ENCOUNTER_SECONDS_LIMIT EQU	255
+    568  0000 ????						; ---- RANGE CHECKS, no code
+    569  0000 ????			  -	      if	CONS_ENCOUNTER_SECONDS < 1 || CONS_ENCOUNTER_SECONDS > CONS_ENCOUNTER_SECONDS_LIMIT
+    570  0000 ????			  -	      echo	"SHARK ERROR: CONS_ENCOUNTER_SECONDS must be 1 to 255"
+    571  0000 ????			  -	      err
+    572  0000 ????				      endif

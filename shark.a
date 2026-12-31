@@ -54,10 +54,12 @@ RandomLow       .byte
 RandomHigh      .byte
 PlayerX         .byte   ; 0-152, left edge, on the screen
 PlayerY         .byte   ; 0-77, top edge, 2 lines for each step
-PlayerDirection .byte   ; 0 up, 1 down, 2 left, 3 right, also picks the sprite
+PlayerDirection .byte   ; 0 up, 1 down, 2 left, 3 right
 Camera          .byte   ; 0-10, how far the view is panned, 2 blocks each
 ShellsTens      .byte   ; 0-9, the 2 digits next to SHELLS
 ShellsOnes      .byte   ; 0-9
+PlayerLook      .byte   ; 2 left, 3 right, picks the sprite. Up and down leave it as it is
+Gear            .byte   ; what the player owns, one bit each, see CONS_GEAR_ in shark_constants.h
 Variables_Kept_End
 ; ---- kernal_explore
     seg.u Variables_Explore
@@ -108,6 +110,7 @@ FreezeFrames    .byte   ; left of this second
 PlayerShowY     .byte   ; PlayerY, or 1 step higher while the boat bobs up
 BobTimer        .byte   ; frames until it bobs the other way
 BobUp           .byte   ; 1 = up, 0 = down
+LineColor       .byte   ; of the red line, without the tracker it looks like the space below
 ; ---- kernal_encounter
     seg.u Variables_Encounter
     org Variables_Kept_End
@@ -981,6 +984,7 @@ kernal_explore
     lda #CONS_EXPLORE_PULSE_SHOW   ; (2)
 .kernal_explore_gap_first
     sta ENABL                      ; (3) @36, it only gets this tall near the middle
+    ldy LineColor                  ; (3) ready for the red line
 .kernal_explore_gap
     dex                            ; (2)
     PULSE_GRAPHIC
@@ -992,9 +996,14 @@ kernal_explore
 ; The red line, a full playfield. The background changes
 ; behind it, so the switch does not show. Player 1 is free now, so its
 ; size, color and rough place change for the label. Without a gap all this
-; is 2 cycles earlier, which CONS_EXPLORE_LABEL_SHIFT_P1 makes up for.
-    lda #CONS_EXPLORE_LINE         ; (2)
-    sta COLUPF                     ; (3) @12
+; is 1 cycle earlier, which CONS_EXPLORE_LABEL_SHIFT_P1 makes up for.
+    if CONS_EXPLORE_LINE_GAP > CONS_EXPLORE_NO_LINES
+    sty COLUPF                     ; (3) @10
+    SLEEP CONS_EXPLORE_LINE_DELAY ; (2)
+    else
+    lda LineColor
+    sta COLUPF              ; @11
+    endif
     lda #CONS_EXPLORE_LINE_FULL    ; (2)
     sta PF0                        ; (3) @17, before 22
     sta PF1                        ; (3) @20
@@ -1160,12 +1169,16 @@ kernal_explore_start
     sta PlayerY                    ; (3)
     lda #CONS_EXPLORE_START_DIRECTION ; (2)
     sta PlayerDirection            ; (3)
+    lda #CONS_EXPLORE_START_LOOK   ; (2)
+    sta PlayerLook                 ; (3)
     lda #CONS_EXPLORE_START_PAN    ; (2)
     sta Camera                     ; (3)
     lda #CONS_EXPLORE_SHELLS_TENS  ; (2)
     sta ShellsTens                 ; (3)
     lda #CONS_EXPLORE_SHELLS_ONES  ; (2)
     sta ShellsOnes                 ; (3)
+    lda #CONS_GEAR_START           ; (2)
+    sta Gear                       ; (3)
     jmp .kernal_explore_set_up     ; (3)
 ; Coming back from another kernal starts here. The variables under "kept"
 ; are not touched, the rest starts over and a new target is picked.
@@ -1248,7 +1261,17 @@ Place_Sprite_Loop_End
 ; Moves the pulse along its path at the speed in PulseSpeed, and looks up
 ; where it is and how tall. Beeps when it gets to the middle. Once it is
 ; across it waits for the next one, less long at the higher speeds.
+; Without the tracker in Gear there is no red line, no pulse and no beep.
 kernal_explore_move_pulse
+    ldx #CONS_EXPLORE_LINE_HIDDEN  ; (2)
+    lda Gear                       ; (3)
+    and #CONS_GEAR_TRACKER         ; (2)
+    beq .kernal_explore_move_pulse_line ; (2/3)
+    ldx #CONS_EXPLORE_LINE         ; (2)
+.kernal_explore_move_pulse_line
+    stx LineColor                  ; (3)
+    tax                            ; (2) 0 without the tracker
+    beq .kernal_explore_move_pulse_wait ; (2/3)
     inc PulseTimer                 ; (5)
     ldy PulseSpeed                 ; (3)
     lda PulseTimer                 ; (3)
@@ -1343,17 +1366,17 @@ kernal_explore_time_beep
 .kernal_explore_time_beep_done
     rts                            ; (6)
 ;;;;;;;;;;;;;;;;;;;;;;;
-; Points at the sprite for PlayerDirection, moved up in memory by PlayerShowY
+; Points at the sprite for PlayerLook, moved up in memory by PlayerShowY
 ; so that the drawing can read it with the step it is on. The mask does
 ; the same, and hides everything above and below the sprite.
 ; About 50 cycles.
 kernal_explore_point_sprite
-    ldx PlayerDirection            ; (3)
+    ldx PlayerLook                 ; (3)
     sec                            ; (2)
-    lda Sprite_Low,x               ; (4)
+    lda Sprite_Low-CONS_EXPLORE_FIRST_LOOK,x ; (4)
     sbc PlayerShowY                ; (3)
     sta SpritePointer              ; (3)
-    lda Sprite_High,x              ; (4)
+    lda Sprite_High-CONS_EXPLORE_FIRST_LOOK,x ; (4)
     sbc #CONS_EXPLORE_NO_CARRY     ; (2)
     sta SpritePointer+CONS_POINTER_HIGH ; (3)
     sec                            ; (2)
@@ -1429,6 +1452,10 @@ kernal_explore_read_joystick
     bpl .kernal_explore_read_joystick_find ; (2/3)
 .kernal_explore_read_joystick_turn
     stx PlayerDirection            ; (3)
+    cpx #CONS_EXPLORE_FIRST_LOOK   ; (2)
+    bcc .kernal_explore_read_joystick_turned ; (2/3) up or down
+    stx PlayerLook                 ; (3)
+.kernal_explore_read_joystick_turned
     lda #CONS_EXPLORE_TIMER_READY  ; (2)
     sta PlayerTimer                ; (3) turn at once, also while the view pans
 .kernal_explore_read_joystick_move

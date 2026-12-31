@@ -24,6 +24,12 @@ CONS_LABEL_COLOR            EQU CONS_COLOR_WHITE
 CONS_CAPTION_BG             EQU CONS_COLOR_BLACK
 ; ---- TIME
 CONS_FRAMES_PER_SECOND      EQU 60
+; ---- GEAR, what the player owns. One byte in RAM, Gear, with one bit for
+; each piece. All gameplay kernals can read and change it.
+CONS_GEAR_NONE              EQU %00000000
+CONS_GEAR_TRACKER           EQU %00000001  ; the red line, its pulse and the beep on the map
+; EDIT THIS: the gear a new game starts with. Join more pieces with |
+CONS_GEAR_START             EQU CONS_GEAR_NONE
 ; ---- MEMORY
 CONS_RAM_START              EQU $80
 CONS_PAGE_SIZE              EQU 256
@@ -264,7 +270,7 @@ CONS_EXPLORE_CRITICAL_SPEED EQU 5    ; 1 to 5, 5 = only within CONS_EXPLORE_RANG
 ; The hunter, the second sprite: it comes from behind after the player has
 ; been in the closest range for this many seconds without a break, 1 to 255.
 ; The encounter starts when it touches the player.
-CONS_EXPLORE_HUNTER_WAIT    EQU 10
+CONS_EXPLORE_HUNTER_WAIT    EQU 5
 CONS_EXPLORE_HUNTER_SPEED   EQU 2    ; steps per frame, 1 to 4. The player does 1, so 1 can't catch a player on the run
 CONS_EXPLORE_HUNTER         EQU $08  ; its color, grey. $00 is black, $0E white
 ; Seconds the map stands still before the encounter, however it starts.
@@ -306,6 +312,12 @@ CONS_DIRECTION_DOWN         EQU 1
 CONS_DIRECTION_LEFT         EQU 2
 CONS_DIRECTION_RIGHT        EQU 3
 CONS_EXPLORE_LAST_DIRECTION EQU CONS_DIRECTION_RIGHT
+CONS_EXPLORE_FIRST_LOOK     EQU CONS_DIRECTION_LEFT ; from here on they turn the boat
+    if CONS_EXPLORE_START_DIRECTION >= CONS_EXPLORE_FIRST_LOOK
+CONS_EXPLORE_START_LOOK     EQU CONS_EXPLORE_START_DIRECTION
+    else
+CONS_EXPLORE_START_LOOK     EQU CONS_DIRECTION_RIGHT
+    endif
 ; ---- SCREEN, 21 map rows of 8 lines, the gap, the red line, then free lines
 CONS_MAP_ROWS               EQU 21
 CONS_MAP_ROW_STEPS          EQU 4
@@ -326,11 +338,13 @@ CONS_EXPLORE_LABEL_ROOM     EQU CONS_EXPLORE_LABEL_ROWS+1 ; and 1 line to get re
     if CONS_EXPLORE_LINE_GAP > CONS_EXPLORE_NO_LINES
 CONS_EXPLORE_LABEL_SHIFT_P1 EQU $E0  ; it lands on 21, so 2 to the right
     else
-CONS_EXPLORE_LABEL_SHIFT_P1 EQU $80  ; it lands on 15, so 8 to the right
+CONS_EXPLORE_LABEL_SHIFT_P1 EQU $B0  ; it lands on 18, so 5 to the right
     endif
 CONS_EXPLORE_LABEL_COPIES   EQU %00000001 ; 2 copies, 16 pixels apart
 CONS_EXPLORE_PLAYER_COPIES  EQU %00000000 ; 1 copy
 CONS_EXPLORE_LABEL_DELAY    EQU 3
+CONS_EXPLORE_LINE_DELAY     EQU 2
+CONS_EXPLORE_LINE_HIDDEN    EQU CONS_EXPLORE_BELOW ; without the tracker
 CONS_EXPLORE_DIGIT_LEFT     EQU %11110000
 CONS_EXPLORE_DIGIT_RIGHT    EQU %00001111
 ; ---- PULSE
