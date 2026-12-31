@@ -70,7 +70,7 @@ After a random time it goes to `kernal_encounter`, on the first frame where the 
 
 When the player has been in the closest range for `CONS_EXPLORE_HUNTER_WAIT` seconds without a break, the hunter comes from the edge of the screen behind the player and goes straight for it, over walls. The switch to `kernal_encounter` comes when they touch. Before every switch the map stands still for `CONS_EXPLORE_FREEZE_SECONDS` seconds. The hunter is player 1, which also draws half of SHELLS further down. Its four sprites are in `kernal_explore_data.h`. The game comes back through `kernal_explore_return`, which starts everything over except the kept variables.
 
-Uses 90 bytes for variables, 8 of them the kept ones above, and 6 for the stack, 32 are free.
+Uses 93 bytes for variables, 8 of them the kept ones above, and 6 for the stack, 29 are free.
 
 | Address | Bytes | Variable | Use |
 |---|---|---|---|
@@ -117,7 +117,10 @@ Uses 90 bytes for variables, 8 of them the kept ones above, and 6 for the stack,
 | $D2-$D7 | 6 | `RowPF` | The 6 playfield bytes of that row, left to right |
 | $D8 | 1 | `FreezeSeconds` | Seconds until the encounter with everything standing still, 0 = not frozen |
 | $D9 | 1 | `FreezeFrames` | Frames left of this second |
-| $DA-$F9 | 32 | free | |
+| $DA | 1 | `PlayerShowY` | Where the player is drawn: `PlayerY`, or 1 step higher while the boat bobs up |
+| $DB | 1 | `BobTimer` | Frames until it bobs the other way |
+| $DC | 1 | `BobUp` | 1 = up, 0 = down |
+| $DD-$F9 | 29 | free | |
 | $FA-$FF | 6 | stack | Three return addresses, for `kernal_explore_read_joystick`, `kernal_explore_check_walls` and `kernal_explore_read_map` |
 
 ## kernal_encounter

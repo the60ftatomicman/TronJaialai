@@ -105,6 +105,9 @@ DrawStep        .byte   ; step from the top being drawn
 RowPF           .DS CONS_EXPLORE_ROW_BYTES ; its 6 playfield bytes, left to right
 FreezeSeconds   .byte   ; until the encounter with everything standing still, 0 = not frozen
 FreezeFrames    .byte   ; left of this second
+PlayerShowY     .byte   ; PlayerY, or 1 step higher while the boat bobs up
+BobTimer        .byte   ; frames until it bobs the other way
+BobUp           .byte   ; 1 = up, 0 = down
 ; ---- kernal_encounter
     seg.u Variables_Encounter
     org Variables_Kept_End
@@ -1079,6 +1082,7 @@ kernal_explore
     lda #CONS_EXPLORE_NOT_MOVED    ; (2)
     sta PlayerMoved                ; (3)
     jsr kernal_explore_read_joystick ; (6)
+    jsr kernal_explore_bob_player  ; (6)
     jsr kernal_explore_pick_target ; (6)
     jsr kernal_explore_find_speed  ; (6)
     jsr kernal_explore_count_down  ; (6)
@@ -1184,6 +1188,12 @@ kernal_explore_return
     sta FreezeSeconds              ; (3)
     lda #CONS_EXPLORE_HUNTER_AWAY  ; (2)
     sta HunterY                    ; (3)
+    lda #CONS_EXPLORE_BOB_DOWN     ; (2)
+    sta BobUp                      ; (3)
+    lda #CONS_EXPLORE_BOB_FRAMES   ; (2)
+    sta BobTimer                   ; (3)
+    lda PlayerY                    ; (3)
+    sta PlayerShowY                ; (3)
     lda #CONS_EXPLORE_PULSE_FIRST_SPEED ; (2)
     sta PulseSpeed                 ; (3)
     lda #CONS_EXPLORE_TARGET_NONE  ; (2)
@@ -1333,7 +1343,7 @@ kernal_explore_time_beep
 .kernal_explore_time_beep_done
     rts                            ; (6)
 ;;;;;;;;;;;;;;;;;;;;;;;
-; Points at the sprite for PlayerDirection, moved up in memory by PlayerY
+; Points at the sprite for PlayerDirection, moved up in memory by PlayerShowY
 ; so that the drawing can read it with the step it is on. The mask does
 ; the same, and hides everything above and below the sprite.
 ; About 50 cycles.
@@ -1341,14 +1351,14 @@ kernal_explore_point_sprite
     ldx PlayerDirection            ; (3)
     sec                            ; (2)
     lda Sprite_Low,x               ; (4)
-    sbc PlayerY                    ; (3)
+    sbc PlayerShowY                ; (3)
     sta SpritePointer              ; (3)
     lda Sprite_High,x              ; (4)
     sbc #CONS_EXPLORE_NO_CARRY     ; (2)
     sta SpritePointer+CONS_POINTER_HIGH ; (3)
     sec                            ; (2)
     lda #<PlayerMask               ; (2)
-    sbc PlayerY                    ; (3)
+    sbc PlayerShowY                ; (3)
     sta MaskPointer                ; (3)
     lda #>PlayerMask               ; (2)
     sbc #CONS_EXPLORE_NO_CARRY     ; (2)
@@ -1517,12 +1527,14 @@ kernal_explore_move_player
 ; Looks for walls at TryX and TryY, at 3 points on the side that leads.
 ; They are closer together than a map block, so no wall can slip between
 ; them. Returns not zero when there is a wall.
+; kernal_explore_check_walls_side does the same for the side that starts at
+; X in CheckX and CheckY.
 kernal_explore_check_walls
+    ldy PlayerDirection            ; (3)
+    ldx FirstCheck,y               ; (4)
+kernal_explore_check_walls_side
     lda #CONS_EXPLORE_CHECKS       ; (2)
     sta ChecksLeft                 ; (3)
-    ldx PlayerDirection            ; (3)
-    lda FirstCheck,x               ; (4)
-    tax                            ; (2)
 .kernal_explore_check_walls_next
     lda TryY                       ; (3)
     clc                            ; (2)
@@ -1832,6 +1844,35 @@ kernal_explore_find_speed
 .kernal_explore_find_speed_found
     stx PulseSpeed                 ; (3)
 .kernal_explore_find_speed_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Bobs the boat: up for a while, then down again. Only the picture moves,
+; PlayerY stays the same. Right under a wall or the top of the map it
+; stays down, so that it is not drawn over the wall.
+kernal_explore_bob_player
+    dec BobTimer                   ; (5)
+    bne .kernal_explore_bob_player_look ; (2/3)
+    lda #CONS_EXPLORE_BOB_FRAMES   ; (2)
+    sta BobTimer                   ; (3)
+    lda BobUp                      ; (3)
+    eor #CONS_EXPLORE_BOB_FLIP     ; (2)
+    sta BobUp                      ; (3)
+.kernal_explore_bob_player_look
+    ldy PlayerY                    ; (3)
+    sty PlayerShowY                ; (3)
+    lda BobUp                      ; (3)
+    beq .kernal_explore_bob_player_done ; (2/3)
+    tya                            ; (2)
+    beq .kernal_explore_bob_player_done ; (2/3) at the top of the map
+    dey                            ; (2)
+    sty TryY                       ; (3)
+    lda PlayerX                    ; (3)
+    sta TryX                       ; (3)
+    ldx FirstCheck+CONS_DIRECTION_UP ; (4)
+    jsr kernal_explore_check_walls_side ; (6)
+    bne .kernal_explore_bob_player_done ; (2/3)
+    dec PlayerShowY                ; (5)
+.kernal_explore_bob_player_done
     rts                            ; (6)
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Data, bank 1

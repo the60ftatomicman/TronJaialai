@@ -270,6 +270,9 @@ CONS_EXPLORE_HUNTER         EQU $08  ; its color, grey. $00 is black, $0E white
 ; Seconds the map stands still before the encounter, however it starts.
 ; 0 to 255, 0 = no freeze
 CONS_EXPLORE_FREEZE_SECONDS EQU 2
+; The boat bobs 1 pixel of the sprite: this many frames up, then as many
+; down, 1 to 255. 30 is once every second.
+CONS_EXPLORE_BOB_FRAMES     EQU 30
 ; The speed table: frames it takes to cross the screen, 2 to 120
 CONS_EXPLORE_PULSE_FRAMES_0 EQU 60   ; 1 second
 CONS_EXPLORE_PULSE_FRAMES_1 EQU 30   ; 1/2 second
@@ -358,6 +361,10 @@ CONS_EXPLORE_WAIT_NONE      EQU 0
 CONS_EXPLORE_NO_FREEZE      EQU 0
 CONS_EXPLORE_FREEZE_SECOND  EQU CONS_FRAMES_PER_SECOND
 CONS_EXPLORE_FREEZE_LIMIT   EQU 255
+; ---- BOBBING
+CONS_EXPLORE_BOB_DOWN       EQU 0
+CONS_EXPLORE_BOB_FLIP       EQU 1    ; turns 0 into 1 and 1 into 0
+CONS_EXPLORE_BOB_LIMIT      EQU 255
 CONS_EXPLORE_NOT_MOVED      EQU 0
 CONS_EXPLORE_MOVED          EQU 1
 CONS_EXPLORE_SET_UP_LINES   EQU 200  ; of the black frame, the timer can't do much more
@@ -518,6 +525,10 @@ CONS_EXPLORE_HPOS_FINE_FLIP EQU 7
     endif
     if CONS_EXPLORE_FREEZE_SECONDS < 0 || CONS_EXPLORE_FREEZE_SECONDS > CONS_EXPLORE_FREEZE_LIMIT
         echo "SHARK ERROR: CONS_EXPLORE_FREEZE_SECONDS must be 0 to 255"
+        err
+    endif
+    if CONS_EXPLORE_BOB_FRAMES < 1 || CONS_EXPLORE_BOB_FRAMES > CONS_EXPLORE_BOB_LIMIT
+        echo "SHARK ERROR: CONS_EXPLORE_BOB_FRAMES must be 1 to 255"
         err
     endif
     if CONS_EXPLORE_HUNTER_WAIT < 1 || CONS_EXPLORE_HUNTER_WAIT > CONS_EXPLORE_HUNTER_LIMIT
