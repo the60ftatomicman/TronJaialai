@@ -13,18 +13,34 @@ CONS_SOLID_BEACH            EQU 22
 ; ---- SPEED, frames per step, higher is slower
 CONS_RIPPLE_SPEED           EQU 6
 CONS_SHADE_SPEED            EQU 9
+CONS_BOAT_SPEED             EQU 2    ; frames per pixel while the joystick is held
+CONS_SUN_SPEED              EQU 4    ; frames per row while the joystick is held
+; ---- STARTING POSITIONS
+CONS_BOAT_START_X           EQU 78   ; 0 to 159
+CONS_BOAT_START_FACING      EQU CONS_BOAT_FACE_RIGHT
+CONS_SUN_START_SHIFT        EQU 26   ; CONS_SUN_SHIFT_UP to CONS_SUN_SHIFT_DOWN, 26 is half set
 ; ---- COLORS
 CONS_LABEL_COLOR            EQU CONS_COLOR_WHITE
 CONS_CAPTION_BG             EQU CONS_COLOR_BLACK
-CONS_SUN_TOP_COLOR          EQU $1E
-CONS_SUN_REFLECTION         EQU $1A  ; behind the boat's reflection
-CONS_SUN_REFLECT_DIM        EQU $02  ; how much darker the rest of the reflection is
-CONS_BOAT_REFLECTION        EQU $12
 ; ---- MEMORY
 CONS_RAM_START              EQU $80
-CONS_ROM_START              EQU $F000
-CONS_VECTORS_START          EQU $FFFC
 CONS_PAGE_SIZE              EQU 256
+CONS_POINTER_SIZE           EQU 2
+CONS_POINTER_HIGH           EQU 1    ; the high byte comes second
+; ---- BANKS, an 8K F8 cartridge: 2 banks of 4K, one visible at a time
+; ORG is where a bank goes in the ROM file, START the address it runs at.
+; The console sees both starts as the same 4K. They differ so that Stella
+; shows which bank an address belongs to.
+CONS_BANK_TITLE_ORG         EQU $E000
+CONS_BANK_TITLE_START       EQU $D000
+CONS_BANK_GAME_ORG          EQU $F000
+CONS_BANK_GAME_START        EQU $F000
+CONS_HOTSPOT_TITLE          EQU $FFF8  ; touching this address selects bank 0
+CONS_HOTSPOT_GAME           EQU $FFF9  ; and this one bank 1
+CONS_SWITCH_OFFSET          EQU $0FE0  ; where BANK_SWITCH sits in both banks
+CONS_SWITCH_TO_GAME         EQU 0      ; entry points of BANK_SWITCH
+CONS_SWITCH_TO_TITLE        EQU 6
+CONS_VECTORS_OFFSET         EQU $0FFC
 ; ---- BEAM
 CONS_VBLANK_ON              EQU %00000010
 CONS_VBLANK_OFF             EQU %00000000
@@ -50,42 +66,84 @@ CONS_SUN_LEFT_PLAYER        EQU 0
 CONS_SUN_RIGHT_PLAYER       EQU 1
 ; SetHorizPos lands 9 pixels left of the number it is given
 CONS_SUN_LEFT_X             EQU 64   ; lands on 55
-CONS_SUN_RIGHT_X            EQU 95   ; lands on 86
+CONS_SUN_RIGHT_X            EQU 96   ; lands on 87
 CONS_SUN_NUSIZ              EQU %00000101  ; double width
 CONS_SUN_RIGHT_REFP         EQU %00001000  ; flipped
-CONS_SUN_WIDE_ROWS          EQU 9    ; rows by the horizon where the playfield alone draws the sun
-CONS_SUN_WIDE_PF2           EQU %11111100
+CONS_SUN_WIDE_ROWS          EQU 10   ; rows by the horizon where the playfield alone draws the sun
 CONS_SKY_LOOP_END           EQU CONS_SUN_WIDE_ROWS-1
-CONS_SUN_EDGE_CLEAR         EQU 0
-CONS_EDGE_BIAS              EQU 3    ; EdgePattern starts 3 early so a ripple can go negative
-CONS_SUN_COLOR_PAD          EQU 30   ; rows above the sun in SunColors
-CONS_SKY_ONLY_ROWS          EQU CONS_SUN_COLOR_PAD  ; same rows in SunWidth and SunCore
+CONS_SUN_ROWS               EQU 32   ; height of the whole sun
+CONS_SUN_SKY_BELOW          EQU 10   ; clear rows under the sun in its tables
+CONS_SUN_SKY_ABOVE          EQU 45   ; clear rows over it in SunCore and SunEdge
+CONS_SUN_WIDE_ABOVE         EQU 10   ; clear rows over it in SunWide
+CONS_SUN_WIDTH_ABOVE        EQU 27   ; clear rows over it in SunWidth
 CONS_NO_SUN                 EQU 0
+; ---- SUN HEIGHT. SunShift 0 has its lowest row on sky row 10
+CONS_SUN_SHIFT_DOWN         EQU CONS_SUN_SKY_BELOW+CONS_SUN_ROWS  ; all of it under the horizon
+CONS_SUN_ROOM               EQU CONS_SUN_SHIFT_DOWN-CONS_SKY_ROWS ; above 0 when a tall beach leaves too little sky
+    if CONS_SUN_ROOM > 0
+CONS_SUN_SHIFT_UP           EQU CONS_SUN_ROOM
+    else
+CONS_SUN_SHIFT_UP           EQU 0
+    endif
+CONS_SUN_TIMER_READY        EQU 1    ; next press moves the sun at once
+CONS_SUN_BAND_FIRST         EQU 0
 ; ---- SUN REFLECTION
 CONS_SUN_REFLECT_NUSIZ      EQU CONS_SUN_NUSIZ
 CONS_SUN_REFLECT_REFP       EQU CONS_SUN_RIGHT_REFP
-CONS_SUN_REFLECT_WIDE_PF2   EQU CONS_SUN_WIDE_PF2
-CONS_WATER_SWAP_ROW         EQU CONS_SUN_WIDE_ROWS-2  ; players change from boat to sun here
+CONS_WATER_SWAP_ROW         EQU 8    ; players are sun edges again after this row
+CONS_WATER_SWAP_LINE        EQU 15   ; entry of BoatRipple_Core that row uses
 CONS_SUN_REFLECT_END        EQU 24   ; first water row with no sun in it
 CONS_SUN_REFLECT_LAST_ROW   EQU CONS_SUN_REFLECT_END-1
 ; ---- BOAT
 CONS_BOAT_LINES             EQU 14
 CONS_BOAT_TOP_LINE          EQU CONS_BOAT_LINES-1
-CONS_BOAT_SETUP             EQU 0    ; normal width, not flipped, black
+CONS_BOAT_SETUP             EQU 0    ; normal width, black
 CONS_BOAT_CENTER_COPY       EQU 16   ; the middle one of the 3 copies in the data
 CONS_BOAT_PAD               EQU CONS_BOAT_CENTER_COPY-CONS_BOAT_LINES
 CONS_BOAT_PAD_FILL          EQU 0
+CONS_BOAT_SKY_ROWS          EQU CONS_BOAT_LINES/CONS_LINES_PER_ROW
+CONS_SUN_BAND_ROWS          EQU CONS_BOAT_SKY_ROWS
+CONS_BOAT_TOP_ROW           EQU CONS_BOAT_SKY_ROWS-1
+CONS_BOAT_SWAP_ROW_2        EQU 8    ; rows where the players change from sun to boat
+CONS_BOAT_SWAP_ROW_3        EQU 7
+; ---- BOAT MOVEMENT
+CONS_SCREEN_WIDTH           EQU 160
+CONS_BOAT_MIN_X             EQU 0
+CONS_BOAT_MAX_X             EQU CONS_SCREEN_WIDTH-1
+CONS_BOAT_PAST_LEFT         EQU 255  ; one left of 0
+CONS_BOAT_WRAP_WIDTH        EQU CONS_SCREEN_WIDTH
+CONS_BOAT_HALF_WIDTH        EQU 8
+CONS_BOAT_FACE_LEFT         EQU %00000000  ; as drawn
+CONS_BOAT_FACE_RIGHT        EQU %00001000  ; flipped, bit 3 of REFP0 and REFP1
+CONS_BOAT_OTHER_PLAYER      EQU 1    ; turns 0 into 1 and 1 into 0
+CONS_BOAT_TIMER_READY       EQU 1    ; next press moves the boat at once
+; ---- PLACING THE BOAT, see kernal_title_aim_player
+CONS_AIM_FIRST_PASSES       EQU 4    ; stops at pixel 3
+CONS_AIM_PASSES_BEFORE      EQU CONS_AIM_FIRST_PASSES-1
+CONS_AIM_DIVISOR            EQU 15   ; pixels per pass
+CONS_AIM_OFFSET             EQU 11
+CONS_AIM_WRAP_X             EQU 154
+CONS_AIM_WRAP_TARGET        EQU 163  ; pixel 3 plus a screen width
+CONS_AIM_FLIP               EQU %11111111
+CONS_AIM_LATE_HMOVE         EQU %10000000
+; ---- JOYSTICK, bits of SWCHA for the left player
+CONS_JOY_LEFT               EQU %01000000
+CONS_JOY_LEFT_RIGHT         EQU %11000000
+CONS_JOY_UP                 EQU %00010000
+CONS_JOY_UP_DOWN            EQU %00110000
 ; ---- BOAT REFLECTION
-CONS_BOAT_REFLECT_FIRST     EQU 0
+CONS_BOAT_REFLECT_SECOND    EQU 1    ; the 1st line is written out before the loop
 CONS_BOAT_REFLECT_LINES     EQU CONS_BOAT_LINES
 CONS_BOAT_REFLECT_CLEAR     EQU 0
-CONS_BOAT_RIPPLE_LINES      EQU CONS_BOAT_LINES
+CONS_BOAT_RIPPLE_LINES      EQU 16   ; water rows 0 to 7
 CONS_BOAT_RIPPLE_LAST_LINE  EQU CONS_BOAT_RIPPLE_LINES-1
 ; ---- RIPPLES, the ripple tables have 32 steps
 CONS_RIPPLE_SUN_MASK        EQU 31
 CONS_RIPPLE_SHADE_MASK      EQU CONS_RIPPLE_SUN_MASK
 CONS_RIPPLE_COLOR_MASK      EQU CONS_RIPPLE_SUN_MASK
 CONS_RIPPLE_BOAT_MASK       EQU CONS_RIPPLE_SUN_MASK
+CONS_BRIGHTNESS_MASK        EQU %00001111  ; a color is hue then brightness
+CONS_HUE_MASK               EQU %11110000
 CONS_WATER_FRAME_MASK       EQU %00000001  ; odd rows on one frame, even on the next
 ; ---- GRASS
 CONS_GRASS_SETUP            EQU 0    ; no graphics yet, normal width, black, unmirrored playfield
@@ -116,16 +174,26 @@ CONS_HPOS_DIVISOR           EQU 15   ; pixels per pass of the loop
 CONS_HPOS_FINE_FLIP         EQU 7
 ; ---- DELAYS in cycles. These place sprites, so changing one moves or
 ; breaks the drawing.
-CONS_BOAT_POS_DELAY         EQU 27
-CONS_SUN_POS_DELAY          EQU 23
+CONS_BOAT_HMOVE_DELAY       EQU 54
+CONS_SUN_POS_DELAY          EQU 36
+CONS_SUN_POS_GAP            EQU 8
 CONS_GRASS_LEFT_DELAY       EQU 26
 CONS_GRASS_RIGHT_DELAY      EQU 32
-CONS_TITLE_POS_DELAY        EQU 34
+CONS_TITLE_POS_DELAY        EQU 31
 CONS_TITLE_ENTRY_DELAY      EQU 3
 CONS_TITLE_COPY_DELAY       EQU 37
 CONS_PROMPT_POS_DELAY       EQU 15
 CONS_PROMPT_DELAY           EQU 24
 CONS_HPOS_DELAY             EQU 24
+; ---- RANGE CHECKS, no code
+    if (CONS_SUN_START_SHIFT < CONS_SUN_SHIFT_UP) || (CONS_SUN_START_SHIFT > CONS_SUN_SHIFT_DOWN)
+        echo "SHARK ERROR: CONS_SUN_START_SHIFT must be CONS_SUN_SHIFT_UP to 42"
+        err
+    endif
+    if CONS_BOAT_START_X > CONS_BOAT_MAX_X
+        echo "SHARK ERROR: CONS_BOAT_START_X must be 0 to 159"
+        err
+    endif
 ; ---- LIMITS for the label positions
 CONS_SOLID_BEACH_MIN        EQU 20
 CONS_SOLID_BEACH_MAX        EQU 60
@@ -144,5 +212,183 @@ CONS_BOTTOM_LINES_MIN       EQU 1
     endif
     if CONS_PROMPT_Y > CONS_SOLID_BEACH - CONS_PROMPT_LINES - CONS_BOTTOM_LINES_MIN
         echo "SHARK ERROR: CONS_PROMPT_Y must be at most CONS_SOLID_BEACH - 6"
+        err
+    endif
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; kernal_explore
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; ---- EDIT THESE
+CONS_EXPLORE_BG             EQU $80  ; dark blue
+CONS_EXPLORE_PF             EQU CONS_COLOR_GREEN
+CONS_EXPLORE_PLAYER         EQU CONS_COLOR_WHITE
+CONS_EXPLORE_LINE_GAP       EQU 10   ; lines between the water and the red line, 0 to 21, higher moves the line down
+CONS_EXPLORE_GAP            EQU CONS_COLOR_BLACK  ; color of that gap
+CONS_EXPLORE_LINE           EQU CONS_COLOR_RED    ; the line under the map
+CONS_EXPLORE_LINE_LINES     EQU 3    ; and how many lines tall it is
+CONS_EXPLORE_BELOW          EQU CONS_COLOR_BLACK  ; the space under that line
+CONS_EXPLORE_PULSE          EQU CONS_EXPLORE_LINE ; color of the pulse that crosses the red line
+CONS_EXPLORE_PULSE_EVERY    EQU 240  ; frames from one pulse to the next, 60 = 1 second, up to 255
+CONS_EXPLORE_PULSE_SPEED    EQU 0    ; speed it starts with, 0 to 5, from this table. The game can change PulseSpeed
+; The speed table: frames it takes to cross the screen, 2 to 120
+CONS_EXPLORE_PULSE_FRAMES_0 EQU 60   ; 1 second
+CONS_EXPLORE_PULSE_FRAMES_1 EQU 30   ; 1/2 second
+CONS_EXPLORE_PULSE_FRAMES_2 EQU 20   ; 1/3 second
+CONS_EXPLORE_PULSE_FRAMES_3 EQU 15   ; 1/4 second
+CONS_EXPLORE_PULSE_FRAMES_4 EQU 10   ; 1/6 second
+CONS_EXPLORE_PULSE_FRAMES_5 EQU 2    ; the fastest, it only flashes
+CONS_EXPLORE_PULSE_TALLEST  EQU 21   ; lines it reaches above and below the red line in the middle,
+                                     ; or less when the gap or the space below has no room for that
+CONS_EXPLORE_SPEED          EQU 1    ; frames per step while the joystick is held, higher is slower
+CONS_EXPLORE_START_X        EQU 76   ; pixels from the left of the screen, 0 to 152
+CONS_EXPLORE_START_Y        EQU 42   ; steps of 2 lines from the top, 0 to 77. Keep it clear of walls
+CONS_EXPLORE_START_DIRECTION EQU CONS_DIRECTION_RIGHT
+CONS_EXPLORE_START_PAN      EQU 0    ; where the view starts, 0 = left end of the map, 10 = right end
+CONS_EXPLORE_PAN_LEFT       EQU 48   ; the view pans when the player walks left at this pixel or before
+CONS_EXPLORE_PAN_RIGHT      EQU 104  ; and right at this pixel or after. Multiples of 8 work best
+CONS_EXPLORE_BEEP_TONE      EQU 4    ; the beep in the middle: kind of sound, 0 to 15, 4 = pure, 12 = pure and much lower
+CONS_EXPLORE_BEEP_PITCH     EQU 25   ; 0 to 31, higher is lower in pitch
+CONS_EXPLORE_BEEP_VOLUME    EQU 8    ; 0 to 15, 0 = no beep
+CONS_EXPLORE_BEEP_FRAMES    EQU 6    ; how long it lasts, 1 to 255
+; ---- DIRECTIONS, the order of the tables in kernal_explore_data.h
+CONS_DIRECTION_UP           EQU 0
+CONS_DIRECTION_DOWN         EQU 1
+CONS_DIRECTION_LEFT         EQU 2
+CONS_DIRECTION_RIGHT        EQU 3
+CONS_EXPLORE_LAST_DIRECTION EQU CONS_DIRECTION_RIGHT
+; ---- SCREEN, 21 map rows of 8 lines, the gap, the red line, then free lines
+CONS_MAP_ROWS               EQU 21
+CONS_MAP_ROW_STEPS          EQU 4
+CONS_EXPLORE_STEP_LINES     EQU 2
+CONS_EXPLORE_STEPS          EQU CONS_MAP_ROWS*CONS_MAP_ROW_STEPS
+CONS_EXPLORE_MAP_LINES      EQU CONS_EXPLORE_STEPS*CONS_EXPLORE_STEP_LINES
+CONS_EXPLORE_BELOW_LINES    EQU CONS_ONSCREEN_LINES-CONS_EXPLORE_MAP_LINES-CONS_EXPLORE_LINE_GAP-CONS_EXPLORE_LINE_LINES
+CONS_EXPLORE_NO_LINES       EQU 0
+CONS_EXPLORE_LINE_FULL      EQU %11111111
+CONS_EXPLORE_ON_LINE        EQU 0    ; lines from the red line
+CONS_EXPLORE_UNDER_LINE     EQU 1
+CONS_EXPLORE_BELOW_END      EQU CONS_EXPLORE_BELOW_LINES+1
+; ---- PULSE
+CONS_EXPLORE_PULSE_SHOW     EQU %10000000 ; 1 pixel wide
+CONS_EXPLORE_PULSE_HIDE     EQU %00000000
+CONS_EXPLORE_PULSE_NONE     EQU 0
+CONS_EXPLORE_PULSE_START    EQU 0
+CONS_EXPLORE_PULSE_RIGHT    EQU 159  ; pixel it starts at
+CONS_EXPLORE_PULSE_PATH     EQU 60   ; places on its way across
+CONS_EXPLORE_PULSE_LAST     EQU CONS_EXPLORE_PULSE_PATH-1
+CONS_EXPLORE_PULSE_MIDDLE   EQU CONS_EXPLORE_PULSE_LAST/2 ; the tallest one, on pixel 80
+CONS_EXPLORE_PULSE_HEAD_START EQU 60 ; frames taken off the wait for the 1st pulse
+CONS_EXPLORE_PULSE_ONE      EQU 256  ; parts in 1 place on the path
+CONS_EXPLORE_PULSE_FASTEST  EQU 2    ; frames
+CONS_EXPLORE_PULSE_SLOWEST  EQU 120
+CONS_EXPLORE_PULSE_SPEEDS   EQU 6    ; rows in the speed table
+CONS_EXPLORE_BEEP_OFF       EQU 0
+CONS_EXPLORE_PULSE_LIMIT    EQU 255
+CONS_EXPLORE_PLAYER_SPRITE  EQU 0
+CONS_EXPLORE_PULSE_SPRITE   EQU 1
+    if CONS_EXPLORE_LINE_GAP < CONS_EXPLORE_BELOW_LINES
+CONS_EXPLORE_PULSE_ROOM     EQU CONS_EXPLORE_LINE_GAP
+    else
+CONS_EXPLORE_PULSE_ROOM     EQU CONS_EXPLORE_BELOW_LINES
+    endif
+    if CONS_EXPLORE_PULSE_TALLEST < CONS_EXPLORE_PULSE_ROOM
+CONS_EXPLORE_PULSE_SIZE     EQU CONS_EXPLORE_PULSE_TALLEST
+    else
+CONS_EXPLORE_PULSE_SIZE     EQU CONS_EXPLORE_PULSE_ROOM
+    endif
+CONS_EXPLORE_FIRST_STEP     EQU 0
+CONS_EXPLORE_VBLANK_ON      EQU CONS_VBLANK_ON
+CONS_EXPLORE_VBLANK_OFF     EQU CONS_VBLANK_OFF
+CONS_EXPLORE_PRESCREEN_LINES EQU CONS_PRESCREEN_LINES-1  ; the drawing opens with a WSYNC
+CONS_EXPLORE_OFFSCREEN_LINES EQU CONS_OFFSCREEN_LINES
+CONS_EXPLORE_CLEAR          EQU 0
+CONS_EXPLORE_SCREEN_CLEAR   EQU 0
+; ---- MAP
+; The ROM holds a column of 21 bytes for each place a playfield byte can
+; start, 2 blocks apart. The reversed ones are for PF0 and PF2.
+CONS_MAP_REVERSED           EQU 30   ; columns stored backwards
+CONS_MAP_FORWARD            EQU 21   ; and forwards, for PF1
+CONS_MAP_TABLES             EQU CONS_MAP_REVERSED+CONS_MAP_FORWARD
+CONS_MAP_TABLES_PER_PAGE    EQU 12   ; so that none crosses a page
+CONS_MAP_TABLE_SPACING      EQU 2    ; blocks
+CONS_MAP_REVERSED_START     EQU 6    ; 1st block of the 1st table, plus 10
+CONS_MAP_FORWARD_START      EQU 14   ; same for the 1st forward one
+CONS_MAP_GROUP              EQU 10   ; blocks in a group of a map row
+CONS_MAP_GROUP_VALUES       EQU 1024
+CONS_MAP_GROUP_SHIFT        EQU 12   ; 2 groups less the 8 blocks of a byte
+CONS_MAP_LEFT_PF0           EQU 0    ; table for each playfield byte at pan 0
+CONS_MAP_LEFT_PF1           EQU CONS_MAP_REVERSED
+CONS_MAP_LEFT_PF2           EQU 8
+CONS_MAP_RIGHT_PF0          EQU 10
+CONS_MAP_RIGHT_PF1          EQU CONS_MAP_REVERSED+10
+CONS_MAP_RIGHT_PF2          EQU 18
+CONS_MAP_EVEN_COLUMN        EQU %00010000 ; bits in a reversed table
+CONS_MAP_ODD_COLUMN         EQU %00100000
+CONS_MAP_ALL                EQU %11111111
+CONS_MAP_NO_BITS            EQU %00000000
+CONS_BIT_0                  EQU %00000001
+CONS_BIT_1                  EQU %00000010
+CONS_BIT_2                  EQU %00000100
+CONS_BIT_3                  EQU %00001000
+CONS_BIT_4                  EQU %00010000
+CONS_BIT_5                  EQU %00100000
+CONS_BIT_6                  EQU %01000000
+CONS_BIT_7                  EQU %10000000
+; ---- PLAYER
+CONS_PLAYER_ROWS            EQU 7    ; rows in each sprite, one step each
+CONS_PLAYER_LAST_ROW        EQU CONS_PLAYER_ROWS-1
+CONS_PLAYER_MIDDLE_ROW      EQU 3
+CONS_PLAYER_WIDTH           EQU 8
+CONS_PLAYER_LAST_PIXEL      EQU CONS_PLAYER_WIDTH-1
+CONS_PLAYER_MIDDLE_PIXEL    EQU 4
+CONS_PLAYER_SHOW            EQU %11111111
+CONS_PLAYER_HIDE            EQU %00000000
+CONS_EXPLORE_WIDTH_LIMIT    EQU CONS_SCREEN_WIDTH-CONS_PLAYER_WIDTH+1
+CONS_EXPLORE_HEIGHT_LIMIT   EQU CONS_EXPLORE_STEPS-CONS_PLAYER_ROWS+1
+CONS_EXPLORE_CHECKS         EQU 3
+CONS_EXPLORE_NO_CARRY       EQU 0
+CONS_EXPLORE_TIMER_READY    EQU 1    ; next press moves the player at once
+CONS_EXPLORE_PAN_LAST       EQU 10   ; right end of the map
+CONS_EXPLORE_PAN_PIXELS     EQU 8
+CONS_EXPLORE_PAN_SPEED      EQU CONS_EXPLORE_SPEED*CONS_EXPLORE_PAN_PIXELS
+CONS_EXPLORE_PAN_SPEED_LIMIT EQU 255
+; ---- JOYSTICK AND SWITCHES
+CONS_EXPLORE_JOY_FLIP       EQU %11111111
+CONS_EXPLORE_JOY_ALL        EQU %11110000
+CONS_EXPLORE_RESET_SWITCH   EQU %00000001  ; bit of SWCHB
+; ---- PLACING THE PLAYER
+CONS_EXPLORE_HPOS_DELAY     EQU 3
+CONS_EXPLORE_HPOS_DIVISOR   EQU 15
+CONS_EXPLORE_HPOS_FINE_FLIP EQU 7
+; ---- RANGE CHECKS, no code
+    if CONS_EXPLORE_START_X >= CONS_EXPLORE_WIDTH_LIMIT
+        echo "SHARK ERROR: CONS_EXPLORE_START_X must be 0 to 152"
+        err
+    endif
+    if CONS_EXPLORE_START_Y >= CONS_EXPLORE_HEIGHT_LIMIT
+        echo "SHARK ERROR: CONS_EXPLORE_START_Y must be 0 to 77"
+        err
+    endif
+    if CONS_EXPLORE_START_PAN > CONS_EXPLORE_PAN_LAST
+        echo "SHARK ERROR: CONS_EXPLORE_START_PAN must be 0 to 10"
+        err
+    endif
+    if CONS_EXPLORE_PAN_LEFT >= CONS_EXPLORE_PAN_RIGHT || CONS_EXPLORE_PAN_RIGHT >= CONS_EXPLORE_WIDTH_LIMIT
+        echo "SHARK ERROR: CONS_EXPLORE_PAN_LEFT must be less than CONS_EXPLORE_PAN_RIGHT, and that at most 152"
+        err
+    endif
+    if CONS_EXPLORE_PAN_SPEED > CONS_EXPLORE_PAN_SPEED_LIMIT
+        echo "SHARK ERROR: CONS_EXPLORE_SPEED must be 1 to 31"
+        err
+    endif
+    if CONS_EXPLORE_LINE_LINES <= CONS_EXPLORE_NO_LINES || CONS_EXPLORE_LINE_GAP+CONS_EXPLORE_LINE_LINES > CONS_ONSCREEN_LINES-CONS_EXPLORE_MAP_LINES
+        echo "SHARK ERROR: CONS_EXPLORE_LINE_GAP plus CONS_EXPLORE_LINE_LINES must be 24 or less"
+        err
+    endif
+    if CONS_EXPLORE_PULSE_EVERY > CONS_EXPLORE_PULSE_LIMIT || CONS_EXPLORE_PULSE_EVERY <= CONS_EXPLORE_PULSE_HEAD_START
+        echo "SHARK ERROR: CONS_EXPLORE_PULSE_EVERY must be 61 to 255"
+        err
+    endif
+    if CONS_EXPLORE_PULSE_SPEED >= CONS_EXPLORE_PULSE_SPEEDS
+        echo "SHARK ERROR: CONS_EXPLORE_PULSE_SPEED must be 0 to 5"
         err
     endif

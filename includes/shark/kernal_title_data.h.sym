@@ -1,0 +1,59 @@
+--- Symbol List (sorted by symbol)
+Beach_Left_PF0           0992 ????             
+Beach_Left_PF1           09ac ????             
+Beach_Left_PF2           09c6 ????             
+Beach_Right_PF0          09e0 ????             
+Beach_Right_PF1          09fa ????             
+Beach_Right_PF2          0a14 ????             
+Boat_Left                090a ????             
+Boat_Right               0934 ????             
+Caption_0                0a2e ????             
+Caption_1                0a36 ????             
+Caption_2                0a3e ????             
+Caption_3                0a46 ????             
+CONS_BOAT_PAD            0000 ????         (R )
+CONS_BOAT_PAD_FILL       0000 ????         (R )
+CONS_NO_SUN              0000 ????         (R )
+CONS_PAGE_SIZE           0000 ????         (R )
+CONS_SUN_SKY_ABOVE       0000 ????         (R )
+CONS_SUN_SKY_BELOW       0000 ????         (R )
+CONS_SUN_WIDE_ABOVE      0000 ????         (R )
+CONS_SUN_WIDTH_ABOVE     0000 ????         (R )
+EdgePattern              0827 ????             
+FadeCore                 083a ????             
+FadeEdge                 0852 ????             
+Grass_Left               095e ????             
+Grass_Right              0978 ????             
+Palette_0                0536 ????         (R )
+Palette_1                0568 ????         (R )
+Palette_2                059a ????         (R )
+Palette_3                05cc ????         (R )
+Palette_4                05fe ????         (R )
+Palette_5                0630 ????         (R )
+Palette_6                0662 ????         (R )
+Palette_7                0694 ????         (R )
+Palette_8                06c6 ????         (R )
+Palette_9                06f8 ????         (R )
+Palette_BoatReflect      07fd ????             
+Palette_High             07df ????             
+Palette_Low              07d5 ????             
+Palette_Sun              07e9 ????             
+Palette_SunReflect       07f3 ????             
+PaletteForShift          07aa ????             
+Prompt_0                 0a4e ????             
+Prompt_1                 0a53 ????             
+Prompt_2                 0a58 ????             
+Prompt_3                 0a5d ????             
+Prompt_4                 0a62 ????             
+Prompt_5                 0a67 ????             
+RippleBoat               08ea ????             
+RippleCore               0807 ????             
+RippleLeft               088a ????             
+RippleRight              08aa ????             
+RippleRow                086a ????             
+RippleShade              08ca ????             
+SunCore                  072a ????             
+SunEdge                  074a ????             
+SunWide                  076a ????             
+SunWidth                 078a ????             
+--- End of Symbol List.

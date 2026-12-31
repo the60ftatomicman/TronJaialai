@@ -11,63 +11,12 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Macros
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;--------
-; BEACH_PLAYFIELD
-; Draws one line of a playfield that differs left and right.
-; X = beach line. Must start 7 cycles into the line, takes 49 cycles.
-; The grass on the left is written between the playfield writes.
-    MAC BEACH_PLAYFIELD
-    lda Beach_Left_PF0,x    ; (4)
-    sta PF0                 ; (3) @14, before 22
-    lda Beach_Left_PF1,x    ; (4)
-    sta PF1                 ; (3) @21, before 28
-    lda Grass_Left,x        ; (4)
-    sta GRP0                ; (3) @28
-    lda Beach_Left_PF2,x    ; (4)
-    sta PF2                 ; (3) @35, before 38
-    lda Beach_Right_PF0,x   ; (4)
-    sta PF0                 ; (3) @42, 28 to 49
-    lda Beach_Right_PF1,x   ; (4)
-    sta PF1                 ; (3) @49, 39 to 54
-    lda Beach_Right_PF2,x   ; (4)
-    sta PF2                 ; (3) @56, 50 to 65
-    ENDM
-;--------
-; PROMPT_LINE
-; Draws one line of the 48 pixel wide prompt, after a WSYNC.
-; Changes A, X and Y. Written out for each line instead of looping,
-; because all three registers hold graphics.
-; usage: PROMPT_LINE line, where 0 is the bottom line
-    MAC PROMPT_LINE
-.LINE   SET {1}
-    sta WSYNC               ; (3)
-    lda Prompt_0+.LINE      ; (4)
-    sta GRP0                ; (3) @7
-    lda Prompt_1+.LINE      ; (4)
-    sta GRP1                ; (3) @14
-    lda Prompt_2+.LINE      ; (4)
-    sta GRP0                ; (3) @21
-    lda Prompt_3+.LINE      ; (4)
-    ldx Prompt_4+.LINE      ; (4)
-    ldy Prompt_5+.LINE      ; (4) @33
-    SLEEP CONS_PROMPT_DELAY     ; (24) @57
-    sta GRP1                ; (3) @60, these four can't move
-    stx GRP0                ; (3) @63
-    sty GRP1                ; (3) @66
-    sta GRP0                ; (3) @69, only pushes out the last one
-    ENDM
-;--------
-; BLANK_LINES
-; Waits this many lines, 0 is allowed. Changes X.
-; usage: BLANK_LINES lines
-    MAC BLANK_LINES
-    if {1}
-        SKIP_SCANLINES {1}  ; (2) then (8 per line)
-    endif
-    ENDM
+    include "./includes/shark/shark_macros.h"
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Variables (RAM $80-$FF, shared with the stack)
+; Only one kernal runs at a time, so they all use the same RAM.
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; ---- kernal_title
     seg.u Variables
     org CONS_RAM_START
 TempByte_a      .byte
@@ -77,19 +26,64 @@ RippleTimer     .byte
 RipplePhase     .byte   ; 0-31, moves ripples towards the beach
 ShadeTimer      .byte
 ShadePhase      .byte   ; 0-31, moves dark bands towards the horizon
+SunShift        .byte   ; 0 = sun fully up, higher is lower. Added to a row it gives the row of the sun tables
+SunTimer        .byte
+BoatX           .byte   ; 0-159, left edge of the boat
+BoatTimer       .byte
+BoatFacing      .byte   ; value for REFP0 and REFP1, set when the boat faces right
+BoatDelay_P0    .byte   ; coarse position of each half of the boat, in loop passes
+BoatDelay_P1    .byte
+SkyPointer      .DS CONS_POINTER_SIZE  ; colors for this height of the sun
+SunColor        .byte
+SunReflectColor .byte
+BoatReflectColor .byte
+SunBand         .DS CONS_BOAT_SKY_ROWS ; sun behind the boat, PF2 for each row
 NextRow_Left    .byte   ; next water row, worked out one row ahead
 NextRow_Right   .byte
 NextRow_Core    .byte
-NextRow_Color   .byte
+NextRow_Color   .byte   ; next color behind the boat's reflection
 WaterColor      .DS CONS_WATER_COLOR_ROWS
 BoatRipple_Idx  .DS CONS_BOAT_RIPPLE_LINES   ; which boat line to mirror on each line
 BoatRipple_Core .DS CONS_BOAT_RIPPLE_LINES   ; sun width behind it
+; ---- kernal_explore
+    seg.u Variables_Explore
+    org CONS_RAM_START
+PlayerX         .byte   ; 0-152, left edge, on the screen
+PlayerY         .byte   ; 0-77, top edge, 2 lines for each step
+PlayerDirection .byte   ; 0 up, 1 down, 2 left, 3 right, also picks the sprite
+PlayerHeld      .byte   ; joystick directions held on the last frame
+PlayerTimer     .byte
+Camera          .byte   ; 0-10, how far the view is panned, 2 blocks each
+TryX            .byte   ; where the player wants to go
+TryY            .byte
+ChecksLeft      .byte
+ColumnBit       .byte
+NextGraphic     .byte   ; next line of the player
+SpritePointer   .DS CONS_POINTER_SIZE
+MaskPointer     .DS CONS_POINTER_SIZE
+LeftPF0         .DS CONS_POINTER_SIZE ; map columns to draw at this pan
+LeftPF1         .DS CONS_POINTER_SIZE
+LeftPF2         .DS CONS_POINTER_SIZE
+RightPF0        .DS CONS_POINTER_SIZE
+RightPF1        .DS CONS_POINTER_SIZE
+RightPF2        .DS CONS_POINTER_SIZE
+PulseTimer      .byte   ; frames since the last pulse started
+PulseX          .byte   ; 0-159
+PulseReach      .byte   ; lines it reaches from the red line plus 1, 0 = no pulse
+PulseSpeed      .byte   ; 0-5, row of the speed table. Safe to change at any time
+PulsePath       .byte   ; 0-59, how far across it is, 60 or more = done
+PulseFraction   .byte   ; 1/256 parts of PulsePath
+BeepTimer       .byte   ; frames of beep left
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Main loop
 ; (n) is the cycles a line takes, @n is the cycle it ends on
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
     seg Code
-    org CONS_ROM_START
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; BANK 0, the title kernal
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    org CONS_BANK_TITLE_ORG
+    rorg CONS_BANK_TITLE_START
 
 Start
     CLEAN_START             ; (2569) + 1 WSYNC
@@ -97,6 +91,16 @@ Start
     sta RippleTimer                ; (3)
     lda #CONS_SHADE_SPEED          ; (2)
     sta ShadeTimer                 ; (3)
+    lda #CONS_BOAT_START_X         ; (2)
+    sta BoatX                      ; (3)
+    lda #CONS_BOAT_START_FACING    ; (2)
+    sta BoatFacing                 ; (3)
+    lda #CONS_SUN_START_SHIFT      ; (2)
+    sta SunShift                   ; (3)
+    lda #CONS_BOAT_TIMER_READY     ; (2)
+    sta BoatTimer                  ; (3)
+    lda #CONS_SUN_TIMER_READY      ; (2)
+    sta SunTimer                   ; (3)
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 kernal_title
     lda #CONS_VBLANK_ON            ; (2)
@@ -111,7 +115,10 @@ kernal_title
     lda #CONS_SUN_RIGHT_X          ; (2)
     ldx #CONS_SUN_RIGHT_PLAYER     ; (2) player 1 = right edge of the sun
     jsr SetHorizPos                ; (6)
+    jsr kernal_title_read_joystick ; (6)
+    jsr kernal_title_setup_sun     ; (6)
     jsr kernal_title_setup_water_colors ; (6)
+    jsr kernal_title_setup_boat_position ; (6)
     lda #CONS_SCENE_CTRLPF         ; (2)
     sta CTRLPF                     ; (3) mirrored playfield
     lda #CONS_SUN_NUSIZ            ; (2)
@@ -119,124 +126,179 @@ kernal_title
     sta NUSIZ1                     ; (3)
     lda #CONS_SUN_RIGHT_REFP       ; (2)
     sta REFP1                      ; (3) right edge is the left edge flipped
-    ldx #CONS_SKY_TOP_ROW          ; (2)
+    lda SunColor                   ; (3)
+    sta COLUPF                     ; (3)
+    sta COLUP0                     ; (3)
+    sta COLUP1                     ; (3)
+    lda SunShift                   ; (3)
+    clc                            ; (2)
+    adc #CONS_SKY_TOP_ROW          ; (2)
+    tax                            ; (2) X = row of the sun tables
+    ldy #CONS_SKY_TOP_ROW          ; (2) Y = row of the sky
     TIMER_WAIT
     lda #CONS_VBLANK_OFF           ; (2)
     sta VBLANK                     ; (3)
 ;;;;;;;;;;;;;;;;;;;;;;;
-; Sky and the top of the sun, down to row 9
+; Sky and sun, down to row 10
 .kernal_title_sky
     sta WSYNC                      ; (3)
-    lda SkyColors,x                ; (4)
-    sta COLUBK                     ; (3) @7
-    lda SunColors,x                ; (4)
-    sta COLUPF                     ; (3)
-    sta COLUP0                     ; (3)
-    sta COLUP1                     ; (3) @20
+    lda (SkyPointer),y             ; (5)
+    sta COLUBK                     ; (3) @8
     lda SunCore,x                  ; (4)
-    sta PF2                        ; (3) @27
-    ldy SunWidth,x                 ; (4)
-    lda EdgePattern+CONS_EDGE_BIAS,y ; (4)
+    sta PF2                        ; (3) @15
+    lda SunEdge,x                  ; (4)
     sta GRP0                       ; (3)
-    sta GRP1                       ; (3) @41, sun starts at 41
-    sta WSYNC                      ; (3)
+    sta GRP1                       ; (3) @25, sun starts at 41
     dex                            ; (2)
-    cpx #CONS_SKY_LOOP_END         ; (2)
+    dey                            ; (2)
+    sta WSYNC                      ; (3)
+    cpy #CONS_SKY_LOOP_END         ; (2)
     bne .kernal_title_sky          ; (2/3)
 ;;;;;;;;;;;;;;;;;;;;;;;
-; Rows 8 and 7, the players change from sun edges to boat
+; Rows 9 to 7, the players change from sun edges to boat. From here to
+; the horizon the playfield draws the sun alone.
     sta WSYNC                      ; (3)
-    lda SkyColors,x                ; (4)
-    sta COLUBK                     ; (3) @7
-    lda #CONS_SUN_EDGE_CLEAR       ; (2)
+    lda (SkyPointer),y             ; (5)
+    sta COLUBK                     ; (3) @8
+    lda SunWide,x                  ; (4)
+    sta PF2                        ; (3) @15
+    lda #CONS_BOAT_SETUP           ; (2) also clears the sun edges
     sta GRP0                       ; (3)
-    sta GRP1                       ; (3) @15
-    lda #CONS_SUN_WIDE_PF2         ; (2)
-    sta PF2                        ; (3) @20
-    lda SunColors,x                ; (4)
-    sta COLUPF                     ; (3) @27
-    sta WSYNC                      ; (3)
-    lda #CONS_BOAT_SETUP           ; (2)
+    sta GRP1                       ; (3) @23
     sta NUSIZ0                     ; (3) normal width
     sta NUSIZ1                     ; (3)
-    sta REFP1                      ; (3)
     sta COLUP0                     ; (3) boat is a black silhouette
-    sta COLUP1                     ; (3) @17
-    SLEEP CONS_BOAT_POS_DELAY   ; (27) @44
-    sta RESP0                      ; (3) @47, puts player 0 right beside player 1
+    sta COLUP1                     ; (3) @35
+    lda BoatFacing                 ; (3)
+    sta REFP0                      ; (3)
+    sta REFP1                      ; (3) @44
     dex                            ; (2)
+    ldy BoatDelay_P0               ; (3)
     sta WSYNC                      ; (3)
-    lda SkyColors,x                ; (4)
-    sta COLUBK                     ; (3) @7
-    lda SunColors,x                ; (4)
-    sta COLUPF                     ; (3) @14
+.kernal_title_boat_left_delay
+    dey                            ; (2)
+    bne .kernal_title_boat_left_delay ; (2/3)
+    sta RESP0                      ; (3) 15 pixels later for each pass
     sta WSYNC                      ; (3)
-    ldx #CONS_BOAT_TOP_LINE        ; (2)
+    ldy #CONS_BOAT_SWAP_ROW_2      ; (2) @2
+    lda (SkyPointer),y             ; (5)
+    sta COLUBK                     ; (3) @10
+    lda SunWide,x                  ; (4)
+    sta PF2                        ; (3) @17
+    dex                            ; (2)
+    ldy BoatDelay_P1               ; (3)
+    sta WSYNC                      ; (3)
+.kernal_title_boat_right_delay
+    dey                            ; (2)
+    bne .kernal_title_boat_right_delay ; (2/3)
+    sta RESP1                      ; (3)
+    sta WSYNC                      ; (3)
+    ldy #CONS_BOAT_SWAP_ROW_3      ; (2) @2
+    lda (SkyPointer),y             ; (5)
+    sta COLUBK                     ; (3) @10
+    lda SunWide,x                  ; (4)
+    sta PF2                        ; (3) @17
+    SLEEP CONS_BOAT_HMOVE_DELAY ; (54) @71
+; HMOVE this late moves left only, 0 to 15 pixels, and leaves no black
+; notch at the left of the sky.
+    sta HMOVE                      ; (3) @74
+    ldx #CONS_BOAT_TOP_LINE        ; (2) @76, the rest is on the next line
+    ldy #CONS_BOAT_TOP_ROW         ; (2)
 ;;;;;;;;;;;;;;;;;;;;;;;
-; Rows 6 to 0, the boat in front of the sun, 14 lines
+; Rows 6 to 0, the boat in front of the sun, 14 lines, 2 for each pass.
+; The boat can be at the left edge, so it has to be ready by 22.
 .kernal_title_boat
-    txa                            ; (2)
-    lsr                            ; (2)
-    tay                            ; (2) row = line / 2
     sta WSYNC                      ; (3)
-    lda SkyColors,y                ; (4)
-    sta COLUBK                     ; (3) @7
+    lda (SkyPointer),y             ; (5)
+    sta COLUBK                     ; (3) @8
     lda Boat_Left+CONS_BOAT_CENTER_COPY,x ; (4)
-    sta GRP0                       ; (3) @14
+    sta GRP0                       ; (3) @15
     lda Boat_Right+CONS_BOAT_CENTER_COPY,x ; (4)
-    sta GRP1                       ; (3) @21
-    lda SunColors,y                ; (4)
-    sta COLUPF                     ; (3) @28
+    sta GRP1                       ; (3) @22
+    lda SunBand,y                  ; (4)
+    sta PF2                        ; (3) @29
     dex                            ; (2)
+    sta WSYNC                      ; (3)
+    lda Boat_Left+CONS_BOAT_CENTER_COPY,x ; (4)
+    sta GRP0                       ; (3) @7
+    lda Boat_Right+CONS_BOAT_CENTER_COPY,x ; (4)
+    sta GRP1                       ; (3) @14
+    dex                            ; (2)
+    dey                            ; (2)
     bpl .kernal_title_boat         ; (2/3)
 ;;;;;;;;;;;;;;;;;;;;;;;
 ; Horizon. Water rows 0 to 6, the boat upside down, 14 lines
-    ldx #CONS_BOAT_REFLECT_FIRST   ; (2)
+; The 1st line also changes the colors, so it is written out.
+    lda WaterColor                 ; (3)
+    sta NextRow_Color              ; (3)
+    ldy BoatRipple_Idx             ; (3)
+    ldx Boat_Left,y                ; (4)
+    lda Boat_Right,y               ; (4)
+    tay                            ; (2)
+    lda BoatReflectColor           ; (3) @45
+    sta WSYNC                      ; (3)
+    sta COLUP0                     ; (3)
+    sta COLUP1                     ; (3) @6
+    stx GRP0                       ; (3)
+    sty GRP1                       ; (3) @12
+    lda NextRow_Color              ; (3)
+    sta COLUBK                     ; (3) @18
+    lda BoatRipple_Core            ; (3)
+    sta PF2                        ; (3) @24
+    lda SunReflectColor            ; (3)
+    sta COLUPF                     ; (3) @30
+    ldx #CONS_BOAT_REFLECT_SECOND  ; (2)
+    ldy BoatRipple_Idx,x           ; (4)
+    lda Boat_Left,y                ; (4)
 .kernal_title_boat_reflection
+    sta WSYNC                      ; (3)
+    sta GRP0                       ; (3) @3
+    lda Boat_Right,y               ; (4)
+    sta GRP1                       ; (3) @10
+    lda NextRow_Color              ; (3)
+    sta COLUBK                     ; (3) @16
+    lda BoatRipple_Core,x          ; (4)
+    sta PF2                        ; (3) @23
+    inx                            ; (2)
     txa                            ; (2)
     lsr                            ; (2)
     tay                            ; (2) row = line / 2
-    sta WSYNC                      ; (3)
     lda WaterColor,y               ; (4)
-    sta COLUBK                     ; (3) @7
-    lda BoatRipple_Core,x          ; (4)
-    sta PF2                        ; (3) @14
+    sta NextRow_Color              ; (3)
     ldy BoatRipple_Idx,x           ; (4)
     lda Boat_Left,y                ; (4)
-    sta GRP0                       ; (3) @25
-    lda Boat_Right,y               ; (4)
-    sta GRP1                       ; (3) @32
-    lda #CONS_SUN_REFLECTION       ; (2)
-    sta COLUPF                     ; (3) @37
-    lda #CONS_BOAT_REFLECTION      ; (2)
-    sta COLUP0                     ; (3)
-    sta COLUP1                     ; (3) @45, boat starts at 48
-    inx                            ; (2)
     cpx #CONS_BOAT_REFLECT_LINES   ; (2)
     bne .kernal_title_boat_reflection ; (2/3)
 ;;;;;;;;;;;;;;;;;;;;;;;
 ; Water rows 7 and 8, the players change back to sun edges
-    ldx #CONS_WATER_SWAP_ROW       ; (2)
     sta WSYNC                      ; (3)
-    lda WaterColor,x               ; (4)
-    sta COLUBK                     ; (3) @7
+    lda NextRow_Color              ; (3)
+    sta COLUBK                     ; (3) @6
+    lda BoatRipple_Core,x          ; (4)
+    sta PF2                        ; (3) @13
     lda #CONS_BOAT_REFLECT_CLEAR   ; (2)
     sta GRP0                       ; (3)
-    sta GRP1                       ; (3) @15
-    lda #CONS_SUN_REFLECT_WIDE_PF2 ; (2)
-    sta PF2                        ; (3) @20
-    sta WSYNC                      ; (3)
+    sta GRP1                       ; (3)
+    sta REFP0                      ; (3) @24, the left edge of the sun is never flipped
     lda #CONS_SUN_REFLECT_NUSIZ    ; (2)
     sta NUSIZ0                     ; (3)
     sta NUSIZ1                     ; (3)
     lda #CONS_SUN_REFLECT_REFP     ; (2)
-    sta REFP1                      ; (3) @13
-    SLEEP CONS_SUN_POS_DELAY    ; (23) @36
-    sta RESP0                      ; (3) @39, back to the left edge of the sun
-    inx                            ; (2) X = row 8
+    sta REFP1                      ; (3)
+    lda SunReflectColor            ; (3)
+    sta COLUP0                     ; (3)
+    sta COLUP1                     ; (3) @46
+    sta WSYNC                      ; (3)
+    SLEEP CONS_SUN_POS_DELAY ; (36)
+    sta RESP0                      ; (3) @39, left edge of the sun
+    SLEEP CONS_SUN_POS_GAP  ; (8)
+    sta RESP1                      ; (3) @50, right edge of the sun
+    ldx #CONS_WATER_SWAP_ROW       ; (2)
     sta WSYNC                      ; (3)
     lda WaterColor,x               ; (4)
     sta COLUBK                     ; (3) @7
+    lda BoatRipple_Core+CONS_WATER_SWAP_LINE ; (3)
+    sta PF2                        ; (3) @13
 ;;;;;;;;;;;;;;;;;;;;;;;
 ; Water rows 9 to 23, the sun upside down, 15 rows
 ; Each pass works out the next row while this one is on screen, then
@@ -252,13 +314,10 @@ kernal_title
     txa                            ; (2)
     clc                            ; (2)
     adc RippleRow,y                ; (4)
-    tax                            ; (2) X = row of the picture to mirror
+    adc SunShift                   ; (3)
+    tax                            ; (2) X = row of the sun to mirror
     lda SunCore,x                  ; (4)
     sta NextRow_Core               ; (3)
-    lda SunColors,x                ; (4)
-    sec                            ; (2)
-    sbc #CONS_SUN_REFLECT_DIM      ; (2) a little darker than the sun
-    sta NextRow_Color              ; (3)
     lda SunWidth,x                 ; (4)
     sta TempByte_b                 ; (3)
     clc                            ; (2)
@@ -276,15 +335,14 @@ kernal_title
     sta WSYNC                      ; (3)
     lda WaterColor,x               ; (4)
     sta COLUBK                     ; (3) @7
-    lda NextRow_Color              ; (3)
-    sta COLUPF                     ; (3)
-    sta COLUP0                     ; (3)
-    sta COLUP1                     ; (3) @19
     lda NextRow_Core               ; (3)
-    sta PF2                        ; (3) @25
+    and FadeCore,x                 ; (4) rounds off a sun that would run into the beach
+    sta PF2                        ; (3) @17
     lda NextRow_Left               ; (3)
-    sta GRP0                       ; (3) @31
+    and FadeEdge,x                 ; (4)
+    sta GRP0                       ; (3) @27
     lda NextRow_Right              ; (3)
+    and FadeEdge,x                 ; (4)
     sta GRP1                       ; (3) @37, sun starts at 41
     cpx #CONS_SUN_REFLECT_LAST_ROW ; (2)
     bne .kernal_title_water        ; (2/3)
@@ -359,8 +417,9 @@ kernal_title
     lda #CONS_TITLE_NUSIZ          ; (2)
     sta NUSIZ0                     ; (3) two copies, 16 pixels apart
     sta NUSIZ1                     ; (3) @19
+    sta HMCLR                      ; (3) @22, drops the boat's fine position
     lda #CONS_TITLE_HMP1           ; (2)
-    sta HMP1                       ; (3) @24, 1 pixel left
+    sta HMP1                       ; (3) @27, 1 pixel left
     SLEEP CONS_TITLE_POS_DELAY  ; (34) @58
     sta RESP0                      ; (3) @61
     sta RESP1                      ; (3) @64, 9 pixels right of player 0
@@ -438,7 +497,11 @@ PromptRow SET PromptRow-CONS_PROMPT_ROW_STEP
     jsr kernal_title_move_ripples  ; (6)
     jsr kernal_title_setup_boat_ripple ; (6)
     TIMER_WAIT
+    bit INPT4                      ; (3) the fire button reads 0 in bit 7 when pressed
+    bpl .kernal_title_play         ; (2/3)
     jmp kernal_title               ; (3)
+.kernal_title_play
+    jmp Bank_Title_Switch+CONS_SWITCH_TO_GAME ; (3)
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Subroutines
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -480,9 +543,157 @@ kernal_title_move_ripples
 .kernal_title_move_ripples_done
     rts                            ; (6)
 ;;;;;;;;;;;;;;;;;;;;;;;
+; Left and right turn and move the boat and wrap it around the screen. Up and
+; down raise and lower the sun. A held direction repeats at its speed,
+; a new press counts right away. About 80 cycles.
+kernal_title_read_joystick
+    lda SWCHA                      ; (4) a pressed direction reads 0
+    and #CONS_JOY_LEFT_RIGHT       ; (2)
+    cmp #CONS_JOY_LEFT_RIGHT       ; (2)
+    bne .kernal_title_read_joystick_boat ; (2/3)
+    lda #CONS_BOAT_TIMER_READY     ; (2)
+    sta BoatTimer                  ; (3)
+    bne .kernal_title_read_joystick_sun_check ; (2/3)
+.kernal_title_read_joystick_boat
+    dec BoatTimer                  ; (5)
+    bne .kernal_title_read_joystick_sun_check ; (2/3)
+    ldx #CONS_BOAT_SPEED           ; (2)
+    stx BoatTimer                  ; (3)
+    ldx BoatX                      ; (3)
+    and #CONS_JOY_LEFT             ; (2)
+    beq .kernal_title_read_joystick_left ; (2/3)
+    lda #CONS_BOAT_FACE_RIGHT      ; (2)
+    sta BoatFacing                 ; (3)
+    inx                            ; (2)
+    cpx #CONS_SCREEN_WIDTH         ; (2)
+    bne .kernal_title_read_joystick_store_boat ; (2/3)
+    ldx #CONS_BOAT_MIN_X           ; (2)
+    beq .kernal_title_read_joystick_store_boat ; (2/3)
+.kernal_title_read_joystick_left
+    lda #CONS_BOAT_FACE_LEFT       ; (2)
+    sta BoatFacing                 ; (3)
+    dex                            ; (2)
+    cpx #CONS_BOAT_PAST_LEFT       ; (2)
+    bne .kernal_title_read_joystick_store_boat ; (2/3)
+    ldx #CONS_BOAT_MAX_X           ; (2)
+.kernal_title_read_joystick_store_boat
+    stx BoatX                      ; (3)
+.kernal_title_read_joystick_sun_check
+    lda SWCHA                      ; (4)
+    and #CONS_JOY_UP_DOWN          ; (2)
+    cmp #CONS_JOY_UP_DOWN          ; (2)
+    bne .kernal_title_read_joystick_sun ; (2/3)
+    lda #CONS_SUN_TIMER_READY      ; (2)
+    sta SunTimer                   ; (3)
+    rts                            ; (6)
+.kernal_title_read_joystick_sun
+    dec SunTimer                   ; (5)
+    bne .kernal_title_read_joystick_done ; (2/3)
+    ldx #CONS_SUN_SPEED            ; (2)
+    stx SunTimer                   ; (3)
+    ldx SunShift                   ; (3)
+    and #CONS_JOY_UP               ; (2)
+    beq .kernal_title_read_joystick_up ; (2/3)
+    cpx #CONS_SUN_SHIFT_DOWN       ; (2)
+    beq .kernal_title_read_joystick_done ; (2/3)
+    inx                            ; (2)
+    stx SunShift                   ; (3)
+    rts                            ; (6)
+.kernal_title_read_joystick_up
+    cpx #CONS_SUN_SHIFT_UP         ; (2)
+    beq .kernal_title_read_joystick_done ; (2/3)
+    dex                            ; (2)
+    stx SunShift                   ; (3)
+.kernal_title_read_joystick_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Picks the colors for the height of the sun, and copies the part of
+; the sun that is behind the boat. About 180 cycles.
+kernal_title_setup_sun
+    ldx SunShift                   ; (3)
+    ldy PaletteForShift,x          ; (4)
+    lda Palette_Low,y              ; (4)
+    sta SkyPointer                 ; (3)
+    lda Palette_High,y             ; (4)
+    sta SkyPointer+CONS_POINTER_HIGH ; (3)
+    lda Palette_Sun,y              ; (4)
+    sta SunColor                   ; (3)
+    lda Palette_SunReflect,y       ; (4)
+    sta SunReflectColor            ; (3)
+    lda Palette_BoatReflect,y      ; (4)
+    sta BoatReflectColor           ; (3)
+    ldy #CONS_SUN_BAND_FIRST       ; (2)
+.kernal_title_setup_sun_band
+    lda SunWide,x                  ; (4)
+    sta SunBand,y                  ; (5)
+    inx                            ; (2)
+    iny                            ; (2)
+    cpy #CONS_SUN_BAND_ROWS        ; (2)
+    bne .kernal_title_setup_sun_band ; (2/3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Works out how the kernal has to place both halves of the boat. The
+; positions are only set, the kernal applies them. About 260 cycles.
+; Facing left, player 0 is on the left. Facing right, the TIA flips each
+; player and they trade places, so no flipped graphics are needed.
+kernal_title_setup_boat_position
+    lda BoatFacing                 ; (3)
+    lsr                            ; (2)
+    lsr                            ; (2)
+    lsr                            ; (2)
+    tax                            ; (2) X = player on the left
+    lda BoatX                      ; (3)
+    jsr kernal_title_aim_player    ; (6)
+    sty BoatDelay_P0,x             ; (4)
+    sta HMP0,x                     ; (4)
+    txa                            ; (2)
+    eor #CONS_BOAT_OTHER_PLAYER    ; (2)
+    tax                            ; (2) X = player on the right
+    lda BoatX                      ; (3)
+    clc                            ; (2)
+    adc #CONS_BOAT_HALF_WIDTH      ; (2)
+    cmp #CONS_BOAT_WRAP_WIDTH      ; (2)
+    bcc .kernal_title_setup_boat_position_right ; (2/3)
+    sbc #CONS_BOAT_WRAP_WIDTH      ; (2) right half is past the edge
+.kernal_title_setup_boat_position_right
+    jsr kernal_title_aim_player    ; (6)
+    sty BoatDelay_P0,x             ; (4)
+    sta HMP0,x                     ; (4)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; A = X coordinate, 0 to 159
+; Returns Y = passes of the delay loop, which can stop the player at 3,
+; 18, 33 and so on up to 153, and A = pixels to go left from there, in
+; the form HMOVE needs when it is hit at cycle 74. Keeps X.
+kernal_title_aim_player
+    cmp #CONS_AIM_WRAP_X           ; (2)
+    bcc .kernal_title_aim_player_divide ; (2/3)
+    eor #CONS_AIM_FLIP             ; (2) past 153: go left from 3, around the edge
+    sec                            ; (2)
+    adc #CONS_AIM_WRAP_TARGET      ; (2) A = 163 - A
+    ldy #CONS_AIM_FIRST_PASSES     ; (2)
+    bne .kernal_title_aim_player_fine ; (2/3)
+.kernal_title_aim_player_divide
+    clc                            ; (2)
+    adc #CONS_AIM_OFFSET           ; (2)
+    ldy #CONS_AIM_PASSES_BEFORE    ; (2)
+    sec                            ; (2)
+.kernal_title_aim_player_loop
+    iny                            ; (2)
+    sbc #CONS_AIM_DIVISOR          ; (2)
+    bcs .kernal_title_aim_player_loop ; (2/3)
+    eor #CONS_AIM_FLIP             ; (2) A = pixels left, 0 to 14
+.kernal_title_aim_player_fine
+    asl                            ; (2)
+    asl                            ; (2)
+    asl                            ; (2)
+    asl                            ; (2)
+    eor #CONS_AIM_LATE_HMOVE       ; (2)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
 ; Mirrors the sky colors into WaterColor, bent and darkened by the
 ; ripples. Does odd rows on one frame and even rows on the next,
-; about 1400 cycles or 18 lines.
+; about 1700 cycles or 22 lines.
 kernal_title_setup_water_colors
     lda FrameCount                 ; (3)
     and #CONS_WATER_FRAME_MASK     ; (2)
@@ -504,9 +715,17 @@ kernal_title_setup_water_colors
     clc                            ; (2)
     adc RippleRow,y                ; (4)
     tay                            ; (2) row of the sky to mirror
-    lda SkyColors,y                ; (4)
-    sec                            ; (2)
+    lda (SkyPointer),y             ; (5)
+    sta TempByte_a                 ; (3)
+    and #CONS_BRIGHTNESS_MASK      ; (2)
+    cmp TempByte_b                 ; (3)
+    lda TempByte_a                 ; (3)
+    bcs .kernal_title_setup_water_colors_darken ; (2/3)
+    and #CONS_HUE_MASK             ; (2) can't go darker than the darkest
+    bcc .kernal_title_setup_water_colors_store ; (2/3)
+.kernal_title_setup_water_colors_darken
     sbc TempByte_b                 ; (3)
+.kernal_title_setup_water_colors_store
     sta WaterColor,x               ; (4)
     inx                            ; (2)
     inx                            ; (2)
@@ -514,8 +733,9 @@ kernal_title_setup_water_colors
     bcc .kernal_title_setup_water_colors_row ; (2/3)
     rts                            ; (6)
 ;;;;;;;;;;;;;;;;;;;;;;;
-; Picks which copy of the boat (left, center, right) and how wide a
-; sun each line of the boat's reflection gets, about 700 cycles.
+; For each line of water rows 0 to 7: picks which copy of the boat
+; (left, center, right) to mirror, and sways the sun behind it.
+; About 1200 cycles or 16 lines.
 kernal_title_setup_boat_ripple
     ldx #CONS_BOAT_RIPPLE_LAST_LINE ; (2)
 .kernal_title_setup_boat_ripple_line
@@ -529,6 +749,23 @@ kernal_title_setup_boat_ripple
     adc RippleBoat,y               ; (4) 0, 16 or 32
     sta BoatRipple_Idx,x           ; (4)
     lda RippleCore,y               ; (4)
+    sta TempByte_b                 ; (3) 0 = no change, 1 = wider, 255 = narrower
+    txa                            ; (2)
+    lsr                            ; (2) row = line / 2
+    clc                            ; (2)
+    adc SunShift                   ; (3)
+    tay                            ; (2)
+    lda SunWide,y                  ; (4)
+    beq .kernal_title_setup_boat_ripple_store ; (2/3)
+    ldy TempByte_b                 ; (3)
+    beq .kernal_title_setup_boat_ripple_store ; (2/3)
+    bmi .kernal_title_setup_boat_ripple_narrower ; (2/3)
+    sec                            ; (2)
+    ror                            ; (2)
+    bne .kernal_title_setup_boat_ripple_store ; (2/3)
+.kernal_title_setup_boat_ripple_narrower
+    asl                            ; (2)
+.kernal_title_setup_boat_ripple_store
     sta BoatRipple_Core,x          ; (4)
     dex                            ; (2)
     bpl .kernal_title_setup_boat_ripple_line ; (2/3)
@@ -537,10 +774,514 @@ kernal_title_setup_boat_ripple
 ; Data
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
     include "./includes/shark/kernal_title_data.h"
-Data_End
+Bank_Title_End
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; Epilogue
+; Epilogue, bank 0
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-    org CONS_VECTORS_START
-    .word Start    ; reset vector
-    .word Start    ; BRK vector
+    org CONS_BANK_TITLE_ORG+CONS_SWITCH_OFFSET
+    rorg CONS_BANK_TITLE_START+CONS_SWITCH_OFFSET
+Bank_Title_Switch
+    BANK_SWITCH
+    org CONS_BANK_TITLE_ORG+CONS_VECTORS_OFFSET
+    rorg CONS_BANK_TITLE_START+CONS_VECTORS_OFFSET
+    .word Bank_Title_Switch+CONS_SWITCH_TO_TITLE  ; reset vector
+    .word Bank_Title_Switch+CONS_SWITCH_TO_TITLE  ; BRK vector
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; BANK 1, the rest of the game
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    org CONS_BANK_GAME_ORG
+    rorg CONS_BANK_GAME_START
+;;;;;;;;;;;;;;;;;;;;;;;
+; The player walks around a map wider than the screen, and the
+; view pans along. The Game Reset switch goes back to
+; the title. The title jumps here with the beam already off.
+kernal_explore_start
+    lda #CONS_EXPLORE_VBLANK_ON    ; (2)
+    sta VBLANK                     ; (3)
+    VERTICAL_SYNC           ; 4 WSYNCs, 3 lines of VSYNC
+    TIMER_SETUP CONS_EXPLORE_PRESCREEN_LINES ; there is time to set up here
+    lda #CONS_EXPLORE_START_X      ; (2)
+    sta PlayerX                    ; (3)
+    lda #CONS_EXPLORE_START_Y      ; (2)
+    sta PlayerY                    ; (3)
+    lda #CONS_EXPLORE_START_DIRECTION ; (2)
+    sta PlayerDirection            ; (3)
+    lda #CONS_EXPLORE_START_PAN    ; (2)
+    sta Camera                     ; (3)
+    lda #CONS_EXPLORE_TIMER_READY  ; (2)
+    sta PlayerTimer                ; (3)
+    lda #CONS_EXPLORE_CLEAR        ; (2) undo what the title left behind
+    sta PlayerHeld                 ; (3)
+    sta CTRLPF                     ; (3) playfield not mirrored
+    sta NUSIZ0                     ; (3)
+    sta REFP0                      ; (3)
+    sta NUSIZ1                     ; (3)
+    sta REFP1                      ; (3)
+    sta BeepTimer                  ; (3)
+    lda #CONS_EXPLORE_PULSE_SPEED  ; (2)
+    sta PulseSpeed                 ; (3)
+    lda #CONS_EXPLORE_PULSE_PATH   ; (2) start with the wait
+    sta PulsePath                  ; (3)
+    lda #CONS_EXPLORE_PULSE_HEAD_START ; (2)
+    sta PulseTimer                 ; (3)
+    jmp .kernal_explore_underscan  ; (3)
+kernal_explore
+    lda #CONS_EXPLORE_VBLANK_ON    ; (2)
+    sta VBLANK                     ; (3)
+    VERTICAL_SYNC           ; 4 WSYNCs, 3 lines of VSYNC
+; Underscan
+    TIMER_SETUP CONS_EXPLORE_PRESCREEN_LINES ; the drawing opens with a WSYNC
+.kernal_explore_underscan
+    lda #CONS_EXPLORE_BG           ; (2)
+    sta COLUBK                     ; (3)
+    lda #CONS_EXPLORE_PF           ; (2)
+    sta COLUPF                     ; (3)
+    lda #CONS_EXPLORE_PLAYER       ; (2)
+    sta COLUP0                     ; (3)
+    lda #CONS_EXPLORE_PULSE        ; (2)
+    sta COLUP1                     ; (3)
+    jsr kernal_explore_time_beep   ; (6)
+    jsr kernal_explore_move_pulse  ; (6)
+    lda PulseX                     ; (3)
+    ldx #CONS_EXPLORE_PULSE_SPRITE ; (2)
+    jsr kernal_explore_place_sprite ; (6)
+    lda PlayerX                    ; (3)
+    ldx #CONS_EXPLORE_PLAYER_SPRITE ; (2)
+    jsr kernal_explore_place_sprite ; (6)
+    jsr kernal_explore_point_sprite ; (6)
+    jsr kernal_explore_point_map   ; (6)
+    ldy #CONS_EXPLORE_FIRST_STEP   ; (2)
+    lda (SpritePointer),y          ; (5)
+    and (MaskPointer),y            ; (5)
+    sta NextGraphic                ; (3)
+    ldx #CONS_EXPLORE_FIRST_STEP   ; (2) X = step from the top, 2 lines each
+    ldy MapRow,x                   ; (4) Y = map row
+    TIMER_WAIT
+    lda #CONS_EXPLORE_VBLANK_OFF   ; (2)
+    sta VBLANK                     ; (3)
+    lda NextGraphic                ; (3)
+;;;;;;;;;;;;;;;;;;;;;;;
+; The map, 168 lines, 2 for each pass. The left and right half of
+; the screen are different, so each line writes all 6 playfield bytes,
+; and each one has to land after the beam used the old value and before
+; it needs the new one. No map read crosses a page.
+.kernal_explore_screen
+    sta WSYNC                      ; (3)
+    sta GRP0                       ; (3) @3
+    lda (LeftPF0),y                ; (5)
+    sta PF0                        ; (3) @11, before 22
+    lda (LeftPF1),y                ; (5)
+    sta PF1                        ; (3) @19, before 28
+    lda (LeftPF2),y                ; (5)
+    sta PF2                        ; (3) @27, before 38
+    lda (RightPF0),y               ; (5)
+    sta PF0                        ; (3) @35, 28 to 49
+    lda (RightPF1),y               ; (5)
+    sta PF1                        ; (3) @43, 39 to 54
+    lda (RightPF2),y               ; (5)
+    sta PF2                        ; (3) @51, 50 to 65
+    txa                            ; (2)
+    tay                            ; (2)
+    iny                            ; (2)
+    lda (SpritePointer),y          ; (5) 1 more if it crosses a page
+    and (MaskPointer),y            ; (5) 1 more if it crosses a page
+    sta NextGraphic                ; (3) @72 at the latest
+    sta WSYNC                      ; (3)
+    ldy MapRow,x                   ; (4)
+    lda (LeftPF0),y                ; (5)
+    sta PF0                        ; (3) @12
+    lda (LeftPF1),y                ; (5)
+    sta PF1                        ; (3) @20
+    lda (LeftPF2),y                ; (5)
+    sta PF2                        ; (3) @28
+    lda (RightPF0),y               ; (5)
+    sta PF0                        ; (3) @36
+    lda (RightPF1),y               ; (5)
+    sta PF1                        ; (3) @44
+    lda (RightPF2),y               ; (5)
+    sta PF2                        ; (3) @52
+    inx                            ; (2)
+    ldy MapRow,x                   ; (4) next map row, or the same one again
+    lda NextGraphic                ; (3)
+    cpx #CONS_EXPLORE_STEPS        ; (2)
+    bne .kernal_explore_screen     ; (2/3) @66
+    sta WSYNC                      ; (3)
+;;;;;;;;;;;;;;;;;;;;;;;
+; The gap between the map and the red line, left out when it is 0
+; The pulse is player 1. On each line X = lines from the red line, and
+; the pulse shows when PulseReach is more than that.
+    if CONS_EXPLORE_LINE_GAP > CONS_EXPLORE_NO_LINES
+    lda #CONS_EXPLORE_GAP          ; (2)
+    sta COLUBK                     ; (3) @5
+    lda #CONS_EXPLORE_SCREEN_CLEAR ; (2)
+    sta PF0                        ; (3) @10
+    sta PF1                        ; (3) @13
+    sta PF2                        ; (3) @16
+    sta GRP0                       ; (3) @19
+    ldx #CONS_EXPLORE_LINE_GAP     ; (2)
+    PULSE_GRAPHIC           ; the pulse only gets this tall near the middle,
+    sta GRP1                       ; (3) @33, so this is still in time
+.kernal_explore_gap
+    dex                            ; (2)
+    PULSE_GRAPHIC
+    sta WSYNC                      ; (3)
+    sta GRP1                       ; (3) @3
+    cpx #CONS_EXPLORE_ON_LINE      ; (2)
+    bne .kernal_explore_gap        ; (2/3) @7 when done
+    endif
+; The red line, a full playfield. The background changes
+; behind it, so the switch does not show.
+    lda #CONS_EXPLORE_LINE         ; (2)
+    sta COLUPF                     ; (3) @12
+    lda #CONS_EXPLORE_LINE_FULL    ; (2)
+    sta PF0                        ; (3) @17, before 22
+    sta PF1                        ; (3) @20
+    sta PF2                        ; (3) @23
+    lda #CONS_EXPLORE_SCREEN_CLEAR ; (2)
+    sta GRP0                       ; (3) @28, or @21 without a gap
+    lda #CONS_EXPLORE_BELOW        ; (2)
+    sta COLUBK                     ; (3) @33
+    ldx #CONS_EXPLORE_ON_LINE      ; (2)
+    PULSE_GRAPHIC
+    sta GRP1                       ; (3)
+    ldx #CONS_EXPLORE_UNDER_LINE   ; (2)
+    PULSE_GRAPHIC
+    tay                            ; (2) Y = pulse on the 1st line below
+    SKIP_SCANLINES CONS_EXPLORE_LINE_LINES
+; Free space under the line
+    if CONS_EXPLORE_BELOW_LINES > CONS_EXPLORE_NO_LINES
+    sty GRP1                       ; (3) @3
+    lda #CONS_EXPLORE_SCREEN_CLEAR ; (2)
+    sta PF0                        ; (3) @8
+    sta PF1                        ; (3) @11
+    sta PF2                        ; (3) @14
+    ldx #CONS_EXPLORE_UNDER_LINE   ; (2)
+.kernal_explore_below
+    inx                            ; (2)
+    PULSE_GRAPHIC
+    sta WSYNC                      ; (3)
+    sta GRP1                       ; (3) @3
+    cpx #CONS_EXPLORE_BELOW_END    ; (2)
+    bne .kernal_explore_below      ; (2/3)
+    endif
+;;;;;;;;;;;;;;;;;;;;;;;
+; Overscan
+    lda #CONS_EXPLORE_VBLANK_ON    ; (2)
+    sta VBLANK                     ; (3)
+    TIMER_SETUP CONS_EXPLORE_OFFSCREEN_LINES
+    lda #CONS_EXPLORE_SCREEN_CLEAR ; (2)
+    sta PF0                        ; (3)
+    sta PF1                        ; (3)
+    sta PF2                        ; (3)
+    sta GRP0                       ; (3)
+    sta GRP1                       ; (3)
+    jsr kernal_explore_read_joystick ; (6)
+    TIMER_WAIT
+    lda SWCHB                      ; (4)
+    and #CONS_EXPLORE_RESET_SWITCH ; (2) reads 0 when pressed
+    beq .kernal_explore_quit       ; (2/3)
+    jmp kernal_explore             ; (3)
+.kernal_explore_quit
+    jmp Bank_Game_Switch+CONS_SWITCH_TO_TITLE ; (3)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Subroutines, bank 1
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Puts a sprite at an exact place. A = pixel, X = 0 for player 0 or 1 for
+; player 1. Takes 2 lines, 3 near the right edge.
+kernal_explore_place_sprite
+    sta HMCLR                      ; (3)
+    sta WSYNC                      ; (3)
+    SLEEP CONS_EXPLORE_HPOS_DELAY ; (3)
+    sec                            ; (2)
+.kernal_explore_place_sprite_loop
+    sbc #CONS_EXPLORE_HPOS_DIVISOR ; (2)
+    bcs .kernal_explore_place_sprite_loop ; (2/3)
+    eor #CONS_EXPLORE_HPOS_FINE_FLIP ; (2)
+    asl                            ; (2)
+    asl                            ; (2)
+    asl                            ; (2)
+    asl                            ; (2)
+    sta RESP0,x                    ; (4) coarse position
+    sta HMP0,x                     ; (4) fine position
+    sta WSYNC                      ; (3)
+    sta HMOVE                      ; (3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Moves the pulse along its path at the speed in PulseSpeed, and looks up
+; where it is and how tall. Beeps when it gets to the middle. Once it is
+; across it waits for the rest of CONS_EXPLORE_PULSE_EVERY.
+kernal_explore_move_pulse
+    inc PulseTimer                 ; (5)
+    lda PulseTimer                 ; (3)
+    cmp #CONS_EXPLORE_PULSE_EVERY  ; (2)
+    bcc .kernal_explore_move_pulse_on ; (2/3)
+    lda #CONS_EXPLORE_PULSE_START  ; (2)
+    sta PulseTimer                 ; (3)
+    sta PulseFraction              ; (3)
+    sta PulsePath                  ; (3)
+    jmp .kernal_explore_move_pulse_look_up ; (3)
+.kernal_explore_move_pulse_on
+    ldx PulsePath                  ; (3) X = where it was
+    cpx #CONS_EXPLORE_PULSE_PATH   ; (2)
+    bcs .kernal_explore_move_pulse_wait ; (2/3)
+    ldy PulseSpeed                 ; (3)
+    clc                            ; (2)
+    lda PulseFraction              ; (3)
+    adc PulseStep_Low,y            ; (4)
+    sta PulseFraction              ; (3)
+    txa                            ; (2)
+    adc PulseStep_High,y           ; (4)
+    sta PulsePath                  ; (3)
+    cmp #CONS_EXPLORE_PULSE_PATH   ; (2)
+    bcs .kernal_explore_move_pulse_wait ; (2/3)
+    cpx #CONS_EXPLORE_PULSE_MIDDLE ; (2)
+    bcs .kernal_explore_move_pulse_look_up ; (2/3) it was past the middle already
+    cmp #CONS_EXPLORE_PULSE_MIDDLE ; (2)
+    bcc .kernal_explore_move_pulse_look_up ; (2/3) not there yet
+    lda #CONS_EXPLORE_BEEP_TONE    ; (2)
+    sta AUDC0                      ; (3)
+    lda #CONS_EXPLORE_BEEP_PITCH   ; (2)
+    sta AUDF0                      ; (3)
+    lda #CONS_EXPLORE_BEEP_VOLUME  ; (2)
+    sta AUDV0                      ; (3)
+    lda #CONS_EXPLORE_BEEP_FRAMES  ; (2)
+    sta BeepTimer                  ; (3)
+.kernal_explore_move_pulse_look_up
+    ldx PulsePath                  ; (3)
+    lda Pulse_X,x                  ; (4)
+    sta PulseX                     ; (3)
+    lda Pulse_Reach,x              ; (4)
+    sta PulseReach                 ; (3)
+    rts                            ; (6)
+.kernal_explore_move_pulse_wait
+    lda #CONS_EXPLORE_PULSE_NONE   ; (2)
+    sta PulseX                     ; (3)
+    sta PulseReach                 ; (3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Turns the beep off when its time is up
+kernal_explore_time_beep
+    lda BeepTimer                  ; (3)
+    beq .kernal_explore_time_beep_done ; (2/3)
+    dec BeepTimer                  ; (5)
+    bne .kernal_explore_time_beep_done ; (2/3)
+    lda #CONS_EXPLORE_BEEP_OFF     ; (2)
+    sta AUDV0                      ; (3)
+.kernal_explore_time_beep_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Points at the sprite for PlayerDirection, moved up in memory by PlayerY
+; so that the drawing can read it with the step it is on. The mask does
+; the same, and hides everything above and below the sprite.
+; About 50 cycles.
+kernal_explore_point_sprite
+    ldx PlayerDirection            ; (3)
+    sec                            ; (2)
+    lda Sprite_Low,x               ; (4)
+    sbc PlayerY                    ; (3)
+    sta SpritePointer              ; (3)
+    lda Sprite_High,x              ; (4)
+    sbc #CONS_EXPLORE_NO_CARRY     ; (2)
+    sta SpritePointer+CONS_POINTER_HIGH ; (3)
+    sec                            ; (2)
+    lda #<PlayerMask               ; (2)
+    sbc PlayerY                    ; (3)
+    sta MaskPointer                ; (3)
+    lda #>PlayerMask               ; (2)
+    sbc #CONS_EXPLORE_NO_CARRY     ; (2)
+    sta MaskPointer+CONS_POINTER_HIGH ; (3)
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Points at the 6 columns of map bytes that show at this pan. 84 cycles.
+kernal_explore_point_map
+    ldx Camera                     ; (3)
+    MAP_POINTER LeftPF0, CONS_MAP_LEFT_PF0
+    MAP_POINTER LeftPF1, CONS_MAP_LEFT_PF1
+    MAP_POINTER LeftPF2, CONS_MAP_LEFT_PF2
+    MAP_POINTER RightPF0, CONS_MAP_RIGHT_PF0
+    MAP_POINTER RightPF1, CONS_MAP_RIGHT_PF1
+    MAP_POINTER RightPF2, CONS_MAP_RIGHT_PF2
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Turns and moves the player one way at a time. When more than one
+; direction is held the newest one wins. If the newest is let go, the
+; player goes on in one that is still held.
+kernal_explore_read_joystick
+    lda SWCHA                      ; (4) a pressed direction reads 0
+    eor #CONS_EXPLORE_JOY_FLIP     ; (2)
+    and #CONS_EXPLORE_JOY_ALL      ; (2) A = directions held
+    bne .kernal_explore_read_joystick_held ; (2/3)
+    sta PlayerHeld                 ; (3)
+    lda #CONS_EXPLORE_TIMER_READY  ; (2)
+    sta PlayerTimer                ; (3)
+    rts                            ; (6)
+.kernal_explore_read_joystick_held
+    tay                            ; (2) Y = directions held
+    eor PlayerHeld                 ; (3)
+    sty PlayerHeld                 ; (3)
+    and PlayerHeld                 ; (3) A = directions pressed since the last frame
+    bne .kernal_explore_read_joystick_pick ; (2/3)
+    ldx PlayerDirection            ; (3)
+    lda DirectionBit,x             ; (4)
+    and PlayerHeld                 ; (3)
+    bne .kernal_explore_read_joystick_move ; (2/3) still going the same way
+    tya                            ; (2)
+.kernal_explore_read_joystick_pick
+    ldx #CONS_EXPLORE_LAST_DIRECTION ; (2)
+.kernal_explore_read_joystick_find
+    tay                            ; (2)
+    and DirectionBit,x             ; (4)
+    bne .kernal_explore_read_joystick_turn ; (2/3)
+    tya                            ; (2)
+    dex                            ; (2)
+    bpl .kernal_explore_read_joystick_find ; (2/3)
+.kernal_explore_read_joystick_turn
+    stx PlayerDirection            ; (3)
+    lda #CONS_EXPLORE_TIMER_READY  ; (2)
+    sta PlayerTimer                ; (3) turn at once, also while the view pans
+.kernal_explore_read_joystick_move
+    dec PlayerTimer                ; (5)
+    bne .kernal_explore_read_joystick_done ; (2/3)
+    lda #CONS_EXPLORE_SPEED        ; (2)
+    sta PlayerTimer                ; (3)
+    jmp kernal_explore_move_player ; (3)
+.kernal_explore_read_joystick_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Moves the player one step in PlayerDirection, unless the edge of the
+; map or a wall is in the way. Pans the view instead when the player is
+; far enough to the side. X = PlayerDirection.
+kernal_explore_move_player
+    lda DirectionX,x               ; (4)
+    beq .kernal_explore_move_player_step ; (2/3) up and down never pan
+    bmi .kernal_explore_move_player_left ; (2/3)
+    lda PlayerX                    ; (3)
+    cmp #CONS_EXPLORE_PAN_RIGHT    ; (2)
+    bcc .kernal_explore_move_player_step ; (2/3)
+    lda Camera                     ; (3)
+    cmp #CONS_EXPLORE_PAN_LAST     ; (2)
+    bcs .kernal_explore_move_player_step ; (2/3) the view is at the right end
+    bcc .kernal_explore_move_player_pan ; (2/3)
+.kernal_explore_move_player_left
+    lda #CONS_EXPLORE_PAN_LEFT     ; (2)
+    cmp PlayerX                    ; (3)
+    bcc .kernal_explore_move_player_step ; (2/3)
+    lda Camera                     ; (3)
+    beq .kernal_explore_move_player_step ; (2/3) the view is at the left end
+; Pan: the view moves 2 blocks and the player keeps its place on the
+; screen, so it walks 8 pixels of map. Both blocks have to be open.
+.kernal_explore_move_player_pan
+    lda Camera                     ; (3)
+    clc                            ; (2)
+    adc DirectionX,x               ; (4)
+    sta Camera                     ; (3)
+    lda PlayerY                    ; (3)
+    sta TryY                       ; (3)
+    lda PlayerX                    ; (3)
+    clc                            ; (2)
+    adc PanHalfway,x               ; (4)
+    sta TryX                       ; (3)
+    jsr kernal_explore_check_walls ; (6)
+    bne .kernal_explore_move_player_undo ; (2/3)
+    lda PlayerX                    ; (3)
+    sta TryX                       ; (3)
+    jsr kernal_explore_check_walls ; (6)
+    bne .kernal_explore_move_player_undo ; (2/3)
+    lda #CONS_EXPLORE_PAN_SPEED    ; (2)
+    sta PlayerTimer                ; (3) as long as walking 8 pixels takes
+    rts                            ; (6)
+.kernal_explore_move_player_undo
+    ldx PlayerDirection            ; (3)
+    lda Camera                     ; (3)
+    sec                            ; (2)
+    sbc DirectionX,x               ; (4)
+    sta Camera                     ; (3)
+; Step: the view stays, the player moves
+.kernal_explore_move_player_step
+    lda PlayerX                    ; (3)
+    clc                            ; (2)
+    adc DirectionX,x               ; (4)
+    cmp #CONS_EXPLORE_WIDTH_LIMIT  ; (2) also catches one left of 0
+    bcs .kernal_explore_move_player_done ; (2/3)
+    sta TryX                       ; (3)
+    lda PlayerY                    ; (3)
+    clc                            ; (2)
+    adc DirectionY,x               ; (4)
+    cmp #CONS_EXPLORE_HEIGHT_LIMIT ; (2) also catches one above 0
+    bcs .kernal_explore_move_player_done ; (2/3)
+    sta TryY                       ; (3)
+    jsr kernal_explore_check_walls ; (6)
+    bne .kernal_explore_move_player_done ; (2/3)
+    lda TryX                       ; (3)
+    sta PlayerX                    ; (3)
+    lda TryY                       ; (3)
+    sta PlayerY                    ; (3)
+.kernal_explore_move_player_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; Looks for walls at TryX and TryY, at 3 points on the side that leads.
+; They are closer together than a map block, so no wall can slip between
+; them. Returns not zero when there is a wall.
+kernal_explore_check_walls
+    lda #CONS_EXPLORE_CHECKS       ; (2)
+    sta ChecksLeft                 ; (3)
+    ldx PlayerDirection            ; (3)
+    lda FirstCheck,x               ; (4)
+    tax                            ; (2)
+.kernal_explore_check_walls_next
+    lda TryY                       ; (3)
+    clc                            ; (2)
+    adc CheckY,x                   ; (4)
+    tay                            ; (2)
+    lda TryX                       ; (3)
+    clc                            ; (2)
+    adc CheckX,x                   ; (4)
+    jsr kernal_explore_read_map    ; (6)
+    bne .kernal_explore_check_walls_done ; (2/3)
+    inx                            ; (2)
+    dec ChecksLeft                 ; (5)
+    bne .kernal_explore_check_walls_next ; (2/3)
+.kernal_explore_check_walls_done
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;
+; A = pixel from the left of the screen, Y = step from the top
+; Returns not zero when the map has a wall there. Keeps X.
+kernal_explore_read_map
+    stx NextGraphic                ; (3) free to use when nothing is being drawn
+    ldx #CONS_MAP_EVEN_COLUMN      ; (2)
+    lsr                            ; (2)
+    lsr                            ; (2)
+    lsr                            ; (2) 8 pixels for 2 map columns, carry = 2nd one
+    bcc .kernal_explore_read_map_even ; (2/3)
+    ldx #CONS_MAP_ODD_COLUMN       ; (2)
+.kernal_explore_read_map_even
+    stx ColumnBit                  ; (3)
+    clc                            ; (2)
+    adc Camera                     ; (3)
+    tax                            ; (2)
+    lda MapColumns_Low,x           ; (4)
+    sta LeftPF0                    ; (3) set again before the next drawing
+    lda MapColumns_High,x          ; (4)
+    sta LeftPF0+CONS_POINTER_HIGH  ; (3)
+    lda MapRow,y                   ; (4)
+    tay                            ; (2)
+    ldx NextGraphic                ; (3)
+    lda (LeftPF0),y                ; (5)
+    and ColumnBit                  ; (3) sets the zero flag for the answer
+    rts                            ; (6)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Data, bank 1
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    include "./includes/shark/kernal_explore_data.h"
+Bank_Game_End
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Epilogue, bank 1
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    org CONS_BANK_GAME_ORG+CONS_SWITCH_OFFSET
+    rorg CONS_BANK_GAME_START+CONS_SWITCH_OFFSET
+Bank_Game_Switch
+    BANK_SWITCH
+    org CONS_BANK_GAME_ORG+CONS_VECTORS_OFFSET
+    rorg CONS_BANK_GAME_START+CONS_VECTORS_OFFSET
+    .word Bank_Game_Switch+CONS_SWITCH_TO_TITLE  ; reset vector
+    .word Bank_Game_Switch+CONS_SWITCH_TO_TITLE  ; BRK vector
