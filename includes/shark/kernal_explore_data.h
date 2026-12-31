@@ -7,67 +7,83 @@
 ; THE PLAYER, one sprite for each direction. 8 pixels wide, up to 7 rows
 ; from top to bottom, 1 = white. SPRITE_END fills up missing rows. Walls
 ; stop the full 8 by 7 square, also where a sprite has gaps.
+; It is the boat of the title at half size. It is always seen from the
+; side: up is a copy of left, down is a copy of right.
 Player_Up
-    .byte %00011000
-    .byte %00111100
-    .byte %01111110
+    .byte %00000011
+    .byte %00011101
+    .byte %01111101
+    .byte %01010101
     .byte %11111111
-    .byte %11111111
-    .byte %11111111
+    .byte %11111110
     .byte %01111110
     SPRITE_END Player_Up
 Player_Down
+    .byte %11000000
+    .byte %10111000
+    .byte %10111110
+    .byte %10101010
+    .byte %11111111
+    .byte %01111111
     .byte %01111110
-    .byte %11111111
-    .byte %11111111
-    .byte %11111111
-    .byte %01111110
-    .byte %00111100
-    .byte %00011000
     SPRITE_END Player_Down
 Player_Left
-    .byte %01111111
-    .byte %01111111
+    .byte %00000011
+    .byte %00011101
+    .byte %01111101
+    .byte %01010101
     .byte %11111111
-    .byte %11111111
-    .byte %01111111
-    .byte %01111111
-    .byte %01111111
+    .byte %11111110
+    .byte %01111110
     SPRITE_END Player_Left
 Player_Right
-    .byte %11111110
-    .byte %11111110
-    .byte %11111110
+    .byte %11000000
+    .byte %10111000
+    .byte %10111110
+    .byte %10101010
     .byte %11111111
-    .byte %11111111
-    .byte %11111110
-    .byte %11111110
+    .byte %01111111
+    .byte %01111110
     SPRITE_END Player_Right
 ;;;;;;;;;;;;;;;;;;;;;;;
 ; THE HUNTER, the sprite that comes from behind. Up to 7 rows too.
 ; It touches the player where a 1 in one meets a 1 in the other.
+; It is a shark fin seen from the side: up is a copy of left, down is a
+; copy of right.
 Hunter_Up
-    .byte %00011000
-    .byte %00111000
-    .byte %01111110
+    .byte %00000110
+    .byte %00011110
+    .byte %00111100
+    .byte %01111100
+    .byte %01111100
+    .byte %11111110
     .byte %11111111
     SPRITE_END Hunter_Up
 Hunter_Down
-    .byte %00011000
-    .byte %00011100
-    .byte %01111110
+    .byte %01100000
+    .byte %01111000
+    .byte %00111100
+    .byte %00111110
+    .byte %00111110
+    .byte %01111111
     .byte %11111111
     SPRITE_END Hunter_Down
 Hunter_Left
-    .byte %00011000
-    .byte %00111000
-    .byte %01111110
+    .byte %00000110
+    .byte %00011110
+    .byte %00111100
+    .byte %01111100
+    .byte %01111100
+    .byte %11111110
     .byte %11111111
     SPRITE_END Hunter_Left
 Hunter_Right
-    .byte %00011000
-    .byte %00011100
-    .byte %01111110
+    .byte %01100000
+    .byte %01111000
+    .byte %00111100
+    .byte %00111110
+    .byte %00111110
+    .byte %01111111
     .byte %11111111
     SPRITE_END Hunter_Right
 ;;;;;;;;;;;;;;;;;;;;;;;

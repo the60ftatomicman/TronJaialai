@@ -266,7 +266,7 @@ CONS_EXPLORE_CRITICAL_SPEED EQU 5    ; 1 to 5, 5 = only within CONS_EXPLORE_RANG
 ; The encounter starts when it touches the player.
 CONS_EXPLORE_HUNTER_WAIT    EQU 10
 CONS_EXPLORE_HUNTER_SPEED   EQU 2    ; steps per frame, 1 to 4. The player does 1, so 1 can't catch a player on the run
-CONS_EXPLORE_HUNTER         EQU CONS_COLOR_RED ; its color
+CONS_EXPLORE_HUNTER         EQU $08  ; its color, grey. $00 is black, $0E white
 ; Seconds the map stands still before the encounter, however it starts.
 ; 0 to 255, 0 = no freeze
 CONS_EXPLORE_FREEZE_SECONDS EQU 2
