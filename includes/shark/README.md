@@ -52,7 +52,7 @@ A map of 60 by 21 blocks, seen from above, 168 lines tall. Under it are a gap, a
 
 Edit the map in `kernal_explore_map.h` and the four player sprites in `kernal_explore_data.h`. The colors, speed, starting spot and panning are under `kernal_explore` in `shark_constants.h`. Keep the starting spot clear of walls.
 
-Uses 46 bytes for variables and 6 for the stack, 76 are free.
+Uses 68 bytes for variables and 6 for the stack, 54 are free.
 
 | Address | Bytes | Variable | Use |
 |---|---|---|---|
@@ -89,5 +89,7 @@ Uses 46 bytes for variables and 6 for the stack, 76 are free.
 | $A7 | 1 | `ShellsTens` | Left digit next to SHELLS, 0-9 |
 | $A8 | 1 | `ShellsOnes` | Right digit next to SHELLS, 0-9 |
 | $A9-$AD | 5 | `ShellsRow` | Both digits put together, 5 rows. Built again on each frame |
-| $AE-$F9 | 76 | free | |
+| $AE | 1 | `WaterTimer` | Frames until the next band of water changes |
+| $AF-$C3 | 21 | `OceanColor` | Background color behind each map row |
+| $C4-$F9 | 54 | free | |
 | $FA-$FF | 6 | stack | Three return addresses, for `kernal_explore_read_joystick`, `kernal_explore_check_walls` and `kernal_explore_read_map` |

@@ -219,6 +219,13 @@ CONS_BOTTOM_LINES_MIN       EQU 1
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; ---- EDIT THESE
 CONS_EXPLORE_BG             EQU $80  ; dark blue
+; The water: each band of 8 lines has one of these 4 shades. Use a shade
+; twice to see more of it, or the same 4 times for still water
+CONS_EXPLORE_WATER_0        EQU CONS_EXPLORE_BG
+CONS_EXPLORE_WATER_1        EQU $82
+CONS_EXPLORE_WATER_2        EQU $90
+CONS_EXPLORE_WATER_3        EQU $92
+CONS_EXPLORE_WATER_SPEED    EQU 6    ; frames until the next band changes, 1 to 255, higher is calmer
 CONS_EXPLORE_PF             EQU CONS_COLOR_GREEN
 CONS_EXPLORE_PLAYER         EQU CONS_COLOR_WHITE
 CONS_EXPLORE_LINE_GAP       EQU 10   ; lines between the water and the red line, 0 to 15, higher moves the line down
@@ -310,6 +317,11 @@ CONS_EXPLORE_PULSE_SLOWEST  EQU 120
 CONS_EXPLORE_PULSE_LAST_SPEED EQU 5
 CONS_EXPLORE_PULSE_FIRST_SPEED EQU 0 ; until there is a target
 CONS_EXPLORE_BEEP_OFF       EQU 0
+; ---- WATER
+CONS_EXPLORE_WATER_LAST_BAND EQU CONS_MAP_ROWS-1
+CONS_EXPLORE_WATER_BAND_BITS EQU %00011111
+CONS_EXPLORE_WATER_SHADE_BITS EQU %00000011
+CONS_EXPLORE_RANDOM_ONE_TURN EQU 1
 ; ---- TRACKER
 CONS_EXPLORE_FARTHEST       EQU 255
 CONS_EXPLORE_FLIP_SIGN      EQU %11111111

@@ -202,6 +202,11 @@ TrackerRange                ; farthest distance for each speed
     .byte CONS_EXPLORE_RANGE_3
     .byte CONS_EXPLORE_RANGE_4
     .byte CONS_EXPLORE_RANGE_5
+WaterShade
+    .byte CONS_EXPLORE_WATER_0
+    .byte CONS_EXPLORE_WATER_1
+    .byte CONS_EXPLORE_WATER_2
+    .byte CONS_EXPLORE_WATER_3
 ; The 4 blocks of the map a target covers
 TargetBlockX
     .byte 0, 1, 0, 1
